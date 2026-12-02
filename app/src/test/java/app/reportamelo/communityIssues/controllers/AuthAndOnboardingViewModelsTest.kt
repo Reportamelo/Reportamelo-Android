@@ -223,6 +223,31 @@ class AuthAndOnboardingViewModelsTest {
     }
 
     @Test
+    fun `AuthViewModel bumps cameraPositionVersion on every camera request, even with the same coordinates`() = runTest {
+        val authViewModel = AuthViewModel()
+        val cities = CitiesRepository.loadLocalCities(CountryCode.SV).documents!!
+        val sanSalvador = cities.first { it.thirdLevel.contains("San Salvador") }
+
+        val initialVersion = authViewModel.cameraPositionVersion
+
+        authViewModel.setCameraPosition(to = sanSalvador.coordinates)
+        assertEquals(initialVersion + 1, authViewModel.cameraPositionVersion)
+
+        // Same coordinates again: still a new request (the user may have panned away meanwhile)
+        authViewModel.setCameraPosition(to = sanSalvador.coordinates)
+        assertEquals(initialVersion + 2, authViewModel.cameraPositionVersion)
+
+        // Selecting a city sets up the camera too
+        authViewModel.setSelectedCity(sanSalvador)
+        assertEquals(initialVersion + 3, authViewModel.cameraPositionVersion)
+
+        // Persisting the user's own pans and zooms is not a camera request
+        authViewModel.updateLastLocation(latitude = 13.70, longitude = -89.20)
+        authViewModel.updateCameraSpan(latitudeDelta = 0.02, longitudeDelta = 0.02)
+        assertEquals(initialVersion + 3, authViewModel.cameraPositionVersion)
+    }
+
+    @Test
     fun `AuthViewModel setupInitialCameraPosition respects saveLastLocation and persisted span deltas`() = runTest {
         val cities = CitiesRepository.loadLocalCities(CountryCode.SV).documents!!
         val santaAna = cities.first { it.thirdLevel.contains("Santa Ana") }
