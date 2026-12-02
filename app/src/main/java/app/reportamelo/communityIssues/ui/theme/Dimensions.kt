@@ -7,4 +7,10 @@ object Dimensions {
     val ThemeSpacing = 4.dp
     val ThemePadding = 16.dp
     val ThemeCardCornerRadius = 24.dp
+
+    /**
+     * Room under scrollable content of the tabs so the last item can rise above the FAB
+     * (56dp FAB + 16dp margin). The navigation bar itself is already reserved by TabBarView.
+     */
+    val FabClearance = 72.dp
 }
