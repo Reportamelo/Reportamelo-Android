@@ -67,6 +67,7 @@ import app.reportamelo.communityIssues.LocalSettingsStore
 import app.reportamelo.communityIssues.controllers.MapExplorerViewModel
 import app.reportamelo.communityIssues.datamodel.AuthViewModel
 import app.reportamelo.communityIssues.datamodel.SettingsStore
+import app.reportamelo.communityIssues.helpers.DeepLinkPlaceholderReport
 import app.reportamelo.communityIssues.helpers.DeepLinkRouter
 import app.reportamelo.communityIssues.helpers.MapFocusCoordinator
 import app.reportamelo.communityIssues.helpers.maps.SearchCompleter
@@ -77,6 +78,7 @@ import app.reportamelo.communityIssues.ui.components.DetailView
 import app.reportamelo.communityIssues.ui.components.DetailsHeader
 import app.reportamelo.communityIssues.ui.components.SearchSuggestion
 import app.reportamelo.communityIssues.ui.components.SuggestionsResultList
+import app.reportamelo.communityIssues.ui.screens.animations.skeleton
 import app.reportamelo.communityIssues.ui.screens.modals.UserProfileScreen
 import app.reportamelo.communityIssues.ui.screens.subviews.color
 import app.reportamelo.communityIssues.ui.screens.subviews.titleRes
@@ -102,6 +104,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 private val REPORT_ID_REGEX = Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
 
@@ -131,6 +134,7 @@ fun MapExplorerView(
     val showUserProfileOverlay by controller.showUserProfileOverlay.collectAsState()
     val routerIsPresented by router.isPresented.collectAsState()
     val routerReport by router.report.collectAsState()
+    val routerIsLoading by router.isLoading.collectAsState()
     val isGuestUser by appState.isGuestUser.collectAsState()
     val userProfile by appState.userProfile.collectAsState()
     val rawSuggestions by searchCompleter.suggestions.collectAsState()
@@ -453,6 +457,7 @@ fun MapExplorerView(
         ModalBottomSheet(
             onDismissRequest = { controller.setExpandedItem(null) }
         ) {
+            DisableNavigationBarScrim()
             DetailView(
                 report = selectedReport,
                 onDismiss = { controller.setExpandedItem(null) }
@@ -460,17 +465,18 @@ fun MapExplorerView(
         }
     }
 
-    // Sheet for deep-linked or overview-selected report (equivalent to .sheet(isPresented: $router.isPresented))
+    // Sheet for deep-linked or overview-selected report. Equivalent to iOS
+    // .sheet(isPresented: $router.isPresented) { DetailView(report:).skeleton(isRedacted: router.isLoading) }
     if (routerIsPresented) {
-        routerReport?.let { deepLinkedReport ->
-            ModalBottomSheet(
-                onDismissRequest = { router.isPresented.value = false }
-            ) {
-                DetailView(
-                    report = deepLinkedReport,
-                    onDismiss = { router.isPresented.value = false }
-                )
-            }
+        ModalBottomSheet(
+            onDismissRequest = { router.isPresented.value = false }
+        ) {
+            DisableNavigationBarScrim()
+            DetailView(
+                modifier = Modifier.skeleton(isRedacted = routerIsLoading || routerReport == null),
+                report = routerReport ?: DeepLinkPlaceholderReport,
+                onDismiss = { router.isPresented.value = false }
+            )
         }
     }
 
@@ -479,6 +485,7 @@ fun MapExplorerView(
         ModalBottomSheet(
             onDismissRequest = { controller.setShowUserProfileOverlay(false) }
         ) {
+            DisableNavigationBarScrim()
             UserProfileScreen(
                 authViewModel = appState,
                 onDismiss = { controller.setShowUserProfileOverlay(false) },
