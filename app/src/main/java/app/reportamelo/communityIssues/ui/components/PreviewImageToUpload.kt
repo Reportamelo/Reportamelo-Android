@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -119,12 +118,10 @@ fun PreviewImageToUpload(
                 )
                 if (!completed && phase != ImagePhase.SUCCESS) {
                     Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
+                    // Default container height leaves room for the wave; forcing it shorter clips it
+                    LinearWavyProgressIndicator(
                         progress = { if (total > 0f) (currentValue / total).coerceIn(0f, 1f) else 0f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
+                        modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.White.copy(alpha = 0.35f)
                     )
@@ -132,38 +129,47 @@ fun PreviewImageToUpload(
             }
         }
 
-        // Top-right action button: Trash (red) or Retry (orange/white) on failure
+        // Top-right action button: Trash (red) or Retry (orange/white) on failure.
+        // The circle is the IconButton's own 40dp container. Drawing it with Modifier.background
+        // instead made it fill the enforced 48dp touch target and spill 6dp past its padding,
+        // nearly touching the card's edge. The touch target adds 4dp around the circle, so 4dp of
+        // padding leaves the circle 8dp from the top and end edges.
         if (phase != ImagePhase.FAILURE) {
             IconButton(
                 onClick = { showDeleteAlert = true },
                 enabled = phase != ImagePhase.DELETING,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(36.dp)
-                    .background(Color.White.copy(alpha = 0.85f), CircleShape)
+                modifier = Modifier.padding(top = ActionButtonPadding, end = ActionButtonPadding),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.85f),
+                    contentColor = Color(0xFFFF3B30),
+                    disabledContainerColor = Color.White.copy(alpha = 0.5f),
+                    disabledContentColor = Color(0xFFFF3B30).copy(alpha = 0.5f)
+                )
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(R.string.delete),
-                    tint = Color(0xFFFF3B30),
                     modifier = Modifier.size(20.dp)
                 )
             }
         } else {
             IconButton(
                 onClick = { onRetry(name) },
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(36.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                modifier = Modifier.padding(top = ActionButtonPadding, end = ActionButtonPadding),
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                )
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = stringResource(R.string.retry),
-                    tint = Color.White,
                     modifier = Modifier.size(20.dp)
                 )
             }
         }
     }
 }
+
+/** Padding of the delete/retry button; with the 48dp touch target it puts the circle 8dp from the edges. */
+private val ActionButtonPadding = 4.dp
