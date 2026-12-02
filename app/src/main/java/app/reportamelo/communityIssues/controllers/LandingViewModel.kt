@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.helpers.localized
+import app.reportamelo.communityIssues.services.OtpLoginResult
 
 class LandingViewModel(
     private val userRepository: UserRepository = UserRepository.shared
@@ -237,31 +238,55 @@ class LandingViewModel(
        Log.i("LandingViewModel", "performLoginActionsWithGoogleProvider $session")
         viewModelScope.launch {
             try {
-
                 val (state, sessionId, data) = userRepository.login(session)
-                KeychainService.save(KeychainKey.AUTH_METHOD, AuthMethod.GOOGLE.value)
-                LoginViewModel.shared.refreshLastAuthMethod()
-                _userOAuthState.value = state
-                saveSession(sessionId)
-
-                if (state == UserOAuthResultState.FIRST_LOGIN) {
-                    setIntoKeychain(data)
-                    _path.value = _path.value + LandingNavigation.SelectCity
-                } else {
-                    if (data.landingPageCompleted) {
-                        setSettingsFromAuthenticatedUser(data)
-                        setCameraPositionByCityId(appState)
-                        runCatching { SubscriptionManager.performUserLogin(data.userId) }
-                        _isLoggedIn.value = true
-                    } else {
-                        setIntoKeychain(data)
-                        _path.value = _path.value + LandingNavigation.SelectCity
-                    }
-                }
+                applyUserSession(AuthMethod.GOOGLE, state, sessionId, data, appState)
             } catch (e: Exception) {
                 handleException(e)
             } finally {
                 LoginViewModel.shared.setLoading(false)
+            }
+        }
+    }
+
+    /**
+     * Passwordless login: the email OTP flow already exchanged the code for a session,
+     * so only the post-login steps shared with Google run here.
+     */
+    fun handleOtpLogin(result: OtpLoginResult, appState: AuthViewModel) {
+        viewModelScope.launch {
+            try {
+                applyUserSession(AuthMethod.EMAIL, result.state, result.sessionId, result.publicUserData, appState)
+            } catch (e: Exception) {
+                handleException(e)
+            }
+        }
+    }
+
+    /** Stores the session and routes to onboarding (first login / incomplete landing) or into the app. */
+    private suspend fun applyUserSession(
+        authMethod: AuthMethod,
+        state: UserOAuthResultState,
+        sessionId: String,
+        data: PublicUserData,
+        appState: AuthViewModel
+    ) {
+        KeychainService.save(KeychainKey.AUTH_METHOD, authMethod.value)
+        LoginViewModel.shared.refreshLastAuthMethod()
+        _userOAuthState.value = state
+        saveSession(sessionId)
+
+        if (state == UserOAuthResultState.FIRST_LOGIN) {
+            setIntoKeychain(data)
+            _path.value = _path.value + LandingNavigation.SelectCity
+        } else {
+            if (data.landingPageCompleted) {
+                setSettingsFromAuthenticatedUser(data)
+                setCameraPositionByCityId(appState)
+                runCatching { SubscriptionManager.performUserLogin(data.userId) }
+                _isLoggedIn.value = true
+            } else {
+                setIntoKeychain(data)
+                _path.value = _path.value + LandingNavigation.SelectCity
             }
         }
     }

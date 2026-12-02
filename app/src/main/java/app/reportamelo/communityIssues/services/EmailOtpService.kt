@@ -1,17 +1,27 @@
 package app.reportamelo.communityIssues.services
 
-import kotlinx.coroutines.delay
+import app.reportamelo.commons.CommonIntercommunicationErrors
+import app.reportamelo.models.PublicUserData
+import app.reportamelo.repository.UserOAuthResultState
+import app.reportamelo.repository.UserRepository
 
+/** Codes answered by `POST /v1/auth/otp/send` and `POST /v1/auth/otp/verify`. */
 enum class OtpResponseCode {
-    INVALID_OTP,
-    REMOVE_SUCCESS,
-    EMAIL_NOT_FOUND,
-    INTERNAL_ERROR,
-    EMAIL_ALREADY_VERIFIED,
-    OTP_EXPIRED,
-    OTP_ALREADY_SENT,
+    OTP_SENT,
+    INVALID_REQUEST,
+    INVALID_CLIENT_TYPE,
+    INVALID_EMAIL,
+    DISPOSABLE_EMAIL,
     LIMIT_EXCEEDED,
-    OTP_SENT
+    INVALID_OTP,
+    OTP_EXPIRED,
+    USER_DISABLED,
+    SERVICE_UNAVAILABLE,
+    INTERNAL_ERROR;
+
+    companion object {
+        fun from(code: String?): OtpResponseCode? = entries.firstOrNull { it.name == code }
+    }
 }
 
 enum class OtpStatus {
@@ -27,26 +37,48 @@ data class OtpResponse(
     val code: OtpResponseCode
 )
 
-/** Thrown by [EmailOtpService] when the backend answers with a non successful [OtpResponseCode]. */
+/** Session obtained by exchanging a valid code; same shape as the Google / Apple login result. */
+data class OtpLoginResult(
+    val state: UserOAuthResultState,
+    val sessionId: String,
+    val publicUserData: PublicUserData
+)
+
+/** Thrown by [EmailOtpService] when the backend answers with a known non successful [OtpResponseCode]. */
 class OtpResponseException(val code: OtpResponseCode, message: String? = null) : Exception(message ?: code.name)
 
 interface EmailOtpService {
     suspend fun sendOtpToEmail(email: String): OtpResponse
-    suspend fun verifyOtp(email: String, otp: String): OtpResponse
+    suspend fun verifyOtp(email: String, otp: String): OtpLoginResult
 }
 
 /**
- * TODO: falta definicion de backend, replace with the real implementation once the endpoint is ready.
- * It only simulates the latency and always answers successfully, no session is created.
+ * Passwordless login against the auth Lambda. Known backend codes become [OtpResponseException];
+ * network and unknown errors are rethrown as [CommonIntercommunicationErrors].
  */
-class PendingEmailOtpService : EmailOtpService {
-    override suspend fun sendOtpToEmail(email: String): OtpResponse {
-        delay(1200)
-        return OtpResponse(id = "", message = "", code = OtpResponseCode.OTP_SENT)
+class RemoteEmailOtpService(
+    private val repository: UserRepository = UserRepository.shared
+) : EmailOtpService {
+
+    override suspend fun sendOtpToEmail(email: String): OtpResponse = mapErrors {
+        val response = repository.sendLoginOtp(email)
+        OtpResponse(id = response.id, message = response.message, code = OtpResponseCode.OTP_SENT)
     }
 
-    override suspend fun verifyOtp(email: String, otp: String): OtpResponse {
-        delay(1200)
-        return OtpResponse(id = "", message = "", code = OtpResponseCode.OTP_SENT)
+    override suspend fun verifyOtp(email: String, otp: String): OtpLoginResult = mapErrors {
+        val (state, sessionId, data) = repository.verifyLoginOtp(email, otp)
+        OtpLoginResult(state = state, sessionId = sessionId, publicUserData = data)
+    }
+
+    private inline fun <T> mapErrors(block: () -> T): T = try {
+        block()
+    } catch (e: CommonIntercommunicationErrors) {
+        val code = when (e) {
+            is CommonIntercommunicationErrors.InvalidPetition,
+            is CommonIntercommunicationErrors.Forbidden,
+            is CommonIntercommunicationErrors.ServerError -> OtpResponseCode.from(e.message)
+            else -> null
+        }
+        throw code?.let { OtpResponseException(it) } ?: e
     }
 }

@@ -33,6 +33,13 @@ class MainActivity : ComponentActivity() {
         SettingsStore.shared.applyTelemetrySetting()
         AppNotificationManager.checkAuthorizationStatus(applicationContext)
         enableEdgeToEdge()
+        // Cold start from an App Link: the router keeps it pending until TabBarView is ready.
+        // Skipped on recreation (rotation) so the same link isn't routed twice.
+        if (savedInstanceState == null) {
+            intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.let { uri ->
+                DeepLinkRouter.shared.handleIncomingURL(uri)
+            }
+        }
         setContent {
             val networkMonitor = remember { NetworkMonitor(applicationContext) }
             
