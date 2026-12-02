@@ -152,10 +152,14 @@
     <string name="otp_verified">Code verified</string>
     <string name="otp_invalid">Incorrect code. Attempts left: %1$d</string>
     <string name="otp_no_tries_left">Incorrect code. You have no attempts left.</string>
-    <string name="otp_expired">The code you entered has expired.</string>
+    <string name="otp_expired">The code has expired. Request a new code.</string>
     <string name="otp_already_sent">The code has already been sent. Try again in a minute.</string>
-    <string name="otp_limit_exceeded">You have exceeded the limit of code requests.</string>
+    <string name="otp_limit_exceeded">You have exceeded the limit of code requests. Please try again later.</string>
     <string name="otp_email_not_found">We couldn\'t find an account with that email.</string>
+    <string name="otp_too_many_attempts">Too many incorrect attempts. Request a new code.</string>
+    <string name="otp_disposable_email">Temporary email addresses are not allowed. Use your personal email.</string>
+    <string name="otp_user_disabled">This account has been disabled.</string>
+    <string name="otp_service_unavailable">Email sign-in is temporarily unavailable. Please try again later.</string>
     <!-- Menú contextual de reportes (long press en Mis reportes) -->
     <string name="report_action_open_in_maps">Open in Maps</string>
     <string name="report_action_copy_id">Copy ID</string>
