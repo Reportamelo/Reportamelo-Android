@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.EmailOtpViewModel
+import app.reportamelo.communityIssues.services.OtpLoginResult
 import app.reportamelo.communityIssues.services.OtpStatus
 import app.reportamelo.communityIssues.ui.components.OtpInput
 import app.reportamelo.communityIssues.ui.components.TextInput
@@ -32,17 +33,17 @@ import app.reportamelo.communityIssues.ui.components.TextInput
 fun EmailOtpView(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
-    onVerified: (email: String, otp: String) -> Unit = { _, _ -> },
+    onVerified: (OtpLoginResult) -> Unit = {},
     viewModel: EmailOtpViewModel = EmailOtpViewModel.shared
 ) {
     val showOtp by viewModel.showOtp.collectAsState()
     val status by viewModel.status.collectAsState()
-    val email by viewModel.email.collectAsState()
-    val otp by viewModel.otp.collectAsState()
+    val loginResult by viewModel.loginResult.collectAsState()
 
-    LaunchedEffect(status) {
-        if (status == OtpStatus.SUCCESS) {
-            onVerified(email, otp)
+    LaunchedEffect(status, loginResult) {
+        val result = loginResult
+        if (status == OtpStatus.SUCCESS && result != null) {
+            onVerified(result)
         }
     }
 
@@ -85,7 +86,7 @@ private fun EmailStep(viewModel: EmailOtpViewModel) {
     val email by viewModel.email.collectAsState()
     val isEmailValid by viewModel.isEmailValid.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
-    val triesLeft by viewModel.triesLeft.collectAsState()
+    val sendLimitReached by viewModel.sendLimitReached.collectAsState()
     val message by viewModel.message.collectAsState()
     val focusRequester = remember { FocusRequester() }
 
@@ -119,7 +120,7 @@ private fun EmailStep(viewModel: EmailOtpViewModel) {
 
         Button(
             onClick = { viewModel.sendOtp() },
-            enabled = isEmailValid && !isSending && triesLeft > 0,
+            enabled = isEmailValid && !isSending && !sendLimitReached,
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
             Text(stringResource(R.string.otp_send_code))
@@ -134,6 +135,7 @@ private fun OtpStep(viewModel: EmailOtpViewModel) {
     val status by viewModel.status.collectAsState()
     val triesLeft by viewModel.triesLeft.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
+    val sendLimitReached by viewModel.sendLimitReached.collectAsState()
     val resendSecondsLeft by viewModel.resendSecondsLeft.collectAsState()
     val message by viewModel.message.collectAsState()
     val focusRequester = remember { FocusRequester() }
@@ -190,7 +192,8 @@ private fun OtpStep(viewModel: EmailOtpViewModel) {
                 } else {
                     TextButton(
                         onClick = { viewModel.resendOtp() },
-                        enabled = !isSending && status != OtpStatus.VERIFYING && triesLeft > 0
+                        // A new code restores the attempts, so resending stays available after a lockout
+                        enabled = !isSending && status != OtpStatus.VERIFYING && !sendLimitReached
                     ) {
                         Text(stringResource(R.string.otp_resend_code))
                     }

@@ -62,6 +62,7 @@ import app.reportamelo.repository.ReportRepository
 import app.reportamelo.repository.UserRepository
 import kotlinx.coroutines.launch
 import app.reportamelo.communityIssues.ui.theme.toolbarButtonBackground
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 private val AttachEvidencePeach = Color(0xFFF3B391)
 private val AttachEvidenceOrange = Color(0xFFE67E22)
@@ -300,6 +301,7 @@ fun AttachEvidencesScreen(
         sheetState = sheetState,
         modifier = modifier
     ) {
+        DisableNavigationBarScrim()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

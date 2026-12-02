@@ -56,6 +56,9 @@ fun LandingView(
             LoginView(
                 onTokenReceived = { payload, type ->
                     landingViewModel.handleLogin(payload, type, authViewModel)
+                },
+                onOtpLogin = { result ->
+                    landingViewModel.handleOtpLogin(result, authViewModel)
                 }
             )
         }

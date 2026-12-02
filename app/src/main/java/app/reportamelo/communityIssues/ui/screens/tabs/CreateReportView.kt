@@ -47,6 +47,7 @@ import app.reportamelo.communityIssues.ui.theme.Dimensions
 import app.reportamelo.repository.UserRepository
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -309,6 +310,7 @@ fun CreateReportView(
                 sheetState = sheetState,
                 dragHandle = null
             ) {
+                DisableNavigationBarScrim()
                 ReportLimitScreen(
                     isGuestUser = UserRepository.shared.isGuestUser(),
                     onDismiss = {

@@ -94,6 +94,7 @@ import app.reportamelo.communityIssues.datamodel.updatedDate
 import app.reportamelo.repository.UserRepository
 import coil.compose.SubcomposeAsyncImage
 import app.reportamelo.communityIssues.ui.theme.toolbarButtonBackground
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 enum class AppTab {
     REPORTS,
@@ -700,6 +701,7 @@ fun BlockUserSheet(
         sheetState = sheetState,
         modifier = modifier
     ) {
+        DisableNavigationBarScrim()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

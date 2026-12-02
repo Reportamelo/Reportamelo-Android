@@ -30,6 +30,7 @@ import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import java.util.UUID
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 data class URLItem(val id: UUID = UUID.randomUUID(), val url: Uri)
 data class LegalDocument(val id: UUID = UUID.randomUUID(), val url: Uri, val documentName: String)
@@ -79,6 +80,7 @@ fun AcceptanceView(
             sheetState = sheetState,
             dragHandle = null
         ) {
+            DisableNavigationBarScrim()
             WebBrowserView(
                 url = item.url.toString(),
                 onDismiss = { selectedURLItem = null }

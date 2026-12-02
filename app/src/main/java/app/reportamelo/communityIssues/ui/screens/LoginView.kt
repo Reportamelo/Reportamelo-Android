@@ -16,12 +16,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.reportamelo.commons.AuthMethod
 import app.reportamelo.commons.LoginType
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.EmailOtpViewModel
 import app.reportamelo.communityIssues.controllers.LoginViewModel
+import app.reportamelo.communityIssues.services.OtpLoginResult
 import app.reportamelo.communityIssues.services.OtpStatus
 import app.reportamelo.communityIssues.ui.components.LinksView
+import app.reportamelo.communityIssues.ui.icons.MailOutlined
+import app.reportamelo.communityIssues.ui.icons.NoAccountsOutlined
 import app.reportamelo.communityIssues.ui.screens.animations.borderBeam
 import app.reportamelo.communityIssues.ui.theme.LoraFontFamily
 import app.reportamelo.models.AuthPayload
@@ -31,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 fun LoginView(
     modifier: Modifier = Modifier,
     onTokenReceived: (AuthPayload, LoginType) -> Unit = { _, _ -> },
+    onOtpLogin: (OtpLoginResult) -> Unit = {},
     viewModel: LoginViewModel = LoginViewModel.shared,
     emailOtpViewModel: EmailOtpViewModel = EmailOtpViewModel.shared
 ) {
@@ -97,9 +102,7 @@ fun LoginView(
                     if (isEmailLogin) {
                         EmailOtpView(
                             onBack = { showEmailLogin = false },
-                            onVerified = { _, _ ->
-                                // TODO: falta definicion de backend, intercambiar el OTP verificado por el token de sesion y llamar a onTokenReceived
-                            },
+                            onVerified = onOtpLogin,
                             viewModel = emailOtpViewModel
                         )
                     } else {
@@ -137,16 +140,29 @@ fun LoginView(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(stringResource(R.string.sign_in_with_google))
                                 }
-                                if (lastAuthMethod == "google") {
+                                if (lastAuthMethod.equals(AuthMethod.GOOGLE.value, ignoreCase = true)) {
                                     Text(stringResource(R.string.last_login), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                                 }
 
                                 OutlinedButton(
-                                    onClick = { showEmailLogin = true },
+                                    onClick = {
+                                        // A finished login (e.g. before a logout) must not reopen on "Code verified"
+                                        if (otpStatus == OtpStatus.SUCCESS) emailOtpViewModel.reset()
+                                        showEmailLogin = true
+                                    },
                                     enabled = !disableLoginButtons,
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = MailOutlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(stringResource(R.string.sign_in_with_email))
+                                }
+                                if (lastAuthMethod.equals(AuthMethod.EMAIL.value, ignoreCase = true)) {
+                                    Text(stringResource(R.string.last_login), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                                 }
 
                                 OutlinedButton(
@@ -154,6 +170,12 @@ fun LoginView(
                                     enabled = !disableLoginButtons,
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = NoAccountsOutlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(stringResource(R.string.sign_in_as_guest))
                                 }
                             }

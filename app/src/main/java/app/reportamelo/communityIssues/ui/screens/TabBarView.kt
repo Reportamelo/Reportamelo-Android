@@ -90,6 +90,34 @@ fun TabBarView(
         }
     }
 
+    // Equivalent to iOS .task { router.isReadyToRoute = true; router.processPendingDeepLink() }
+    // and .onDisappear { router.isReadyToRoute = false }: a link opened on a cold start or before
+    // logging in waits until the tabs are on screen
+    if (!isPreview) {
+        DisposableEffect(Unit) {
+            val router = DeepLinkRouter.shared
+            router.isReadyToRoute = true
+            router.processPendingDeepLink()
+            onDispose { router.isReadyToRoute = false }
+        }
+    }
+
+    // Equivalent to iOS .alert("Status Update", isPresented: $router.presentAlert)
+    val presentDeepLinkAlert by DeepLinkRouter.shared.presentAlert.collectAsState()
+    val deepLinkMessage by DeepLinkRouter.shared.message.collectAsState()
+    if (presentDeepLinkAlert) {
+        AlertDialog(
+            onDismissRequest = { DeepLinkRouter.shared.dismissAlert() },
+            title = { Text(stringResource(R.string.status_update)) },
+            text = { Text(deepLinkMessage) },
+            confirmButton = {
+                TextButton(onClick = { DeepLinkRouter.shared.dismissAlert() }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
