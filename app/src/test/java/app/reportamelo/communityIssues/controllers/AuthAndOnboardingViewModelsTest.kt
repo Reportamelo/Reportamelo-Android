@@ -163,6 +163,38 @@ class AuthAndOnboardingViewModelsTest {
     }
 
     @Test
+    fun `CitySelectionViewModel updateCity tracks the pending row and ignores taps while saving`() = runTest {
+        // Guest path saves locally only, so no network is involved
+        KeychainService.save(KeychainKey.USER_TYPE, UserType.GUEST.description)
+        val viewModel = CitySelectionViewModel(countryCode = CountryCode.SV)
+        val first = viewModel.cities[0]
+        val second = viewModel.cities[1]
+
+        var completions = 0
+        var pendingDuringSave: String? = null
+        var loadingDuringSave = false
+        viewModel.updateCity(first) {
+            completions++
+            pendingDuringSave = viewModel.state.value.pendingCityId
+            loadingDuringSave = viewModel.state.value.isLoading
+            // A second tap that lands while the first save is still in flight must be ignored
+            viewModel.updateCity(second) { completions++ }
+        }
+
+        assertEquals(1, completions)
+        assertEquals(first.cityId, pendingDuringSave)
+        assertTrue(loadingDuringSave)
+        assertFalse(viewModel.state.value.isLoading)
+        assertNull(viewModel.state.value.pendingCityId)
+        assertEquals(first.cityId, CitiesRepository.getSavedSelectedCity()?.cityId)
+
+        // Once the save finishes, the next tap goes through
+        viewModel.updateCity(second) { completions++ }
+        assertEquals(2, completions)
+        assertNull(viewModel.state.value.pendingCityId)
+    }
+
+    @Test
     fun `AuthViewModel initializes with default cameraPosition center and span from iOS and updates on city selection`() = runTest {
         val authViewModel = AuthViewModel()
         val initialCamera = authViewModel.cameraPosition.value
