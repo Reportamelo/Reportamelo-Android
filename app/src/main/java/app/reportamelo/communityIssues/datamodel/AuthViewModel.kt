@@ -107,6 +107,15 @@ class AuthViewModel : ViewModel() {
     private val _cameraPosition = MutableStateFlow(MapCameraRegion())
     val cameraPosition: StateFlow<MapCameraRegion> = _cameraPosition.asStateFlow()
 
+    /**
+     * Bumped every time [cameraPosition] is set (city change, onboarding, setCameraPosition).
+     * The map's own gestures never write [cameraPosition], so a map that comes back on screen
+     * compares versions to tell a new request (move the camera) from the value it already applied
+     * (keep where the user left it). Setting the same coordinates twice is still a new request.
+     */
+    var cameraPositionVersion: Int = 0
+        private set
+
     init {
         loadCityFromUserDefaults()
         setupInitialCameraPosition()
@@ -125,6 +134,7 @@ class AuthViewModel : ViewModel() {
         latitudeDelta: Double = CoordinateSpan.DEFAULT_LATITUDE_DELTA,
         longitudeDelta: Double = CoordinateSpan.DEFAULT_LONGITUDE_DELTA
     ) {
+        cameraPositionVersion++
         _cameraPosition.value = MapCameraRegion(
             center = to,
             span = CoordinateSpan(
@@ -162,6 +172,7 @@ class AuthViewModel : ViewModel() {
             Coordinate(lat = city.coordinates.lat, lng = city.coordinates.lng)
         }
 
+        cameraPositionVersion++
         _cameraPosition.value = MapCameraRegion(
             center = center,
             span = span
