@@ -34,9 +34,7 @@ import app.reportamelo.communityIssues.ui.components.ThemedButtonType
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
-
-// Clearance for TabBarView's FloatingBottomBar
-private val TabBarClearance = 84.dp
+import app.reportamelo.communityIssues.ui.screens.LocalTabBarBottomPadding
 
 @Composable
 fun ReportWizardContainer(
@@ -87,10 +85,16 @@ fun ReportWizardContainer(
     // Mirrors iOS safeAreaInset(edge: .bottom): the footer rides on top of the keyboard and the
     // scroll viewport ends at the footer, so the focused input is brought into view above both
     val density = LocalDensity.current
-    val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    // Inside the tabs, TabBarView already reserves the navigation bar (system bar included): the
+    // footer rests on it, and the keyboard only pushes the part it rises above the bar.
+    val tabBarBottomPadding = LocalTabBarBottomPadding.current
+    val imeBottom =
+        with(density) { WindowInsets.ime.getBottom(density).toDp() } - tabBarBottomPadding
     val restingFooterInset =
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TabBarClearance
-    val isKeyboardRaised = imeBottom > restingFooterInset
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - tabBarBottomPadding
+    val footerImeOffset = imeBottom.coerceAtLeast(0.dp)
+    val restingFooterOffset = restingFooterInset.coerceAtLeast(0.dp)
+    val isKeyboardRaised = footerImeOffset > restingFooterOffset
     var footerHeight by remember { mutableStateOf(0.dp) }
     var isMapTouchActive by remember { mutableStateOf(false) }
 
@@ -263,12 +267,12 @@ fun ReportWizardContainer(
             }
         }
 
-        // Bottom Wizard Footer positioned cleanly above the FloatingBottomBar
+        // Bottom Wizard Footer resting on the navigation bar, or on the keyboard when it is raised
         WizardFooter(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
-            bottomInset = maxOf(imeBottom, restingFooterInset),
+            bottomInset = maxOf(footerImeOffset, restingFooterOffset),
             currentStep = currentStep,
             buttonMessage = controller.getButtonMessage(),
             disableButton = disableButton,
