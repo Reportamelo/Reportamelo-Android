@@ -10,7 +10,8 @@ enum class ViewOptions(val value: String) {
 
 enum class AuthMethod(val value: String) {
     APPLE("Apple"),
-    GOOGLE("Google")
+    GOOGLE("Google"),
+    EMAIL("Email")
 }
 
 sealed class LoginType {
