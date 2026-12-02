@@ -87,6 +87,58 @@ open class UserRepository() {
         }
     }
 
+    /**
+     * Headers for the passwordless login. `/otp/verify` requires the locator headers to create the
+     * user; like the Google login, they carry the default city until the user picks one in onboarding.
+     */
+    private val otpLoginHeaders: Map<String, String> = mapOf(
+        "CountryCode" to "SV",
+        "CityId" to "a67b90f9-1d76-4835-a994-03cd04f1d619",
+        Apis.CLIENT_TYPE_HEADER to Apis.CLIENT_TYPE_APP
+    )
+
+    /**
+     * Requests a login code for [email]. Backend error codes (`INVALID_EMAIL`, `DISPOSABLE_EMAIL`,
+     * `LIMIT_EXCEEDED`, `SERVICE_UNAVAILABLE`...) surface as the message of the thrown
+     * [CommonIntercommunicationErrors].
+     */
+    suspend fun sendLoginOtp(email: String): GenericResponse {
+        return try {
+            val result = service.sendLoginOtp(OtpSendPayload(email), otpLoginHeaders)
+            if (result.code != "OTP_SENT") throw CommonIntercommunicationErrors.InvalidPetition(result.code)
+            result
+        } catch (e: Exception) {
+            throw otpError(e)
+        }
+    }
+
+    /** Exchanges the code for a session: [UserOAuthResultState.FIRST_LOGIN] when the account was just created. */
+    suspend fun verifyLoginOtp(email: String, otp: String): Triple<UserOAuthResultState, String, PublicUserData> {
+        return try {
+            val result = service.verifyLoginOtp(OtpVerifyPayload(email, otp), otpLoginHeaders)
+            val publicUserData = result.publicUserData
+                ?: throw CommonIntercommunicationErrors.InvalidPetition(result.code)
+            when (result.code) {
+                "USER_LOGGED_IN_WITH_OTP" -> Triple(UserOAuthResultState.EXISTING, result.authSessionId, publicUserData)
+                "USER_CREATED_WITH_OTP" -> Triple(UserOAuthResultState.FIRST_LOGIN, result.authSessionId, publicUserData)
+                else -> throw CommonIntercommunicationErrors.InvalidPetition(result.code)
+            }
+        } catch (e: Exception) {
+            throw otpError(e)
+        }
+    }
+
+    private fun otpError(e: Exception): CommonIntercommunicationErrors = when (e) {
+        is CommonIntercommunicationErrors -> e
+        is ServiceError.BadRequest -> CommonIntercommunicationErrors.InvalidPetition(e.response.code)
+        is ServiceError.Forbidden -> CommonIntercommunicationErrors.Forbidden(e.response.code)
+        // 429 carries no body through ServiceClient; for these endpoints it always means LIMIT_EXCEEDED
+        is ServiceError.TooManyRequests -> CommonIntercommunicationErrors.InvalidPetition("LIMIT_EXCEEDED")
+        is ServiceError.ServerError -> CommonIntercommunicationErrors.ServerError(e.code)
+        is ServiceError.NetworkError -> CommonIntercommunicationErrors.NetworkError(e.message ?: "Network Error")
+        else -> CommonIntercommunicationErrors.GenericError(e.localizedMessage ?: "Unknown error")
+    }
+
     suspend fun signInOrLoginWithApple(payload: AuthPayload): Triple<UserOAuthResultState, String, PublicUserData> {
         return try {
             val result = service.signInOrLoginWithApple(payload, headers)

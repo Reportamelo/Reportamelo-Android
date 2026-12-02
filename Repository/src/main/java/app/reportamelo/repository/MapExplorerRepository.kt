@@ -32,6 +32,13 @@ object MapExplorerRepository {
             service.report(id, mapOf("CountryCode" to countryCode, "CityId" to cityId))
         } catch (e: ServiceError.BadRequest) {
             throw CommonIntercommunicationErrors.InvalidPetition(e.response.code)
+        } catch (e: ServiceError.NotFound) {
+            // A shared link to a report that no longer exists (DeepLinkRouter tells the user)
+            throw CommonIntercommunicationErrors.NotFound
+        } catch (e: ServiceError.ServerError) {
+            throw CommonIntercommunicationErrors.ServerError(e.code)
+        } catch (e: ServiceError.NetworkError) {
+            throw CommonIntercommunicationErrors.NetworkError(e.message ?: "")
         } catch (e: Exception) {
             throw CommonIntercommunicationErrors.GenericError(e.message ?: "")
         }
