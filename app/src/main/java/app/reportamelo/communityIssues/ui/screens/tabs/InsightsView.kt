@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.tabs
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -165,7 +166,7 @@ fun InsightsView(
                 }
             )
 
-            Spacer(modifier = Modifier.height(120.dp))
+            Spacer(modifier = Modifier.height(Dimensions.FabClearance))
         }
     }
 }

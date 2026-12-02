@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.tabs
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,13 +46,6 @@ enum class CitySelectionMode {
         val step = STEP
     }
 }
-
-/**
- * Room left under the list in [CitySelectionMode.MODIFY], where the screen is hosted inside the
- * tab bar container and the floating tab bar overlaps the bottom of the content. Same clearance
- * used by [CreateReportView].
- */
-private val FloatingTabBarClearance = 108.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,7 +125,7 @@ fun CitySelectionView(
         }
     ) { paddingValues ->
         // Only the top inset is applied to the column: the list scrolls edge-to-edge under the
-        // navigation bar / floating tab bar and reserves that space through its contentPadding.
+        // system navigation bar / FAB and reserves that space through its contentPadding.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -238,8 +232,10 @@ fun CitySelectionView(
                     )
                 }
             } else {
+                // In MODIFY the screen is hosted inside the tabs: TabBarView already reserves the
+                // navigation bar, only the FAB floating over the list needs room
                 val bottomPadding = if (mode == CitySelectionMode.MODIFY) {
-                    FloatingTabBarClearance
+                    Dimensions.FabClearance
                 } else {
                     paddingValues.calculateBottomPadding() + 16.dp
                 }

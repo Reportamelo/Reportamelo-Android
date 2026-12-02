@@ -39,14 +39,13 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -104,6 +103,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 private val REPORT_ID_REGEX = Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
@@ -153,12 +153,23 @@ fun MapExplorerView(
             ) == PackageManager.PERMISSION_GRANTED
     }
 
+    // Saveable: switching tabs disposes this screen and NavHost restores the camera where the
+    // user left it (center and zoom), like the iOS TabView keeping the Map alive.
     val cameraPositionState = rememberCameraPositionState {
         position = cameraRegion.toGoogleCameraPosition()
     }
+    // Version of AuthViewModel.cameraPosition the camera already reflects. Also saveable, so a
+    // restored camera is not dragged back to a request it had already applied.
+    var appliedCameraVersion by rememberSaveable { mutableIntStateOf(appState.cameraPositionVersion) }
 
-    // Keep GoogleMap camera synchronized with AuthViewModel.cameraPosition (center & span)
+    // Move the camera only when AuthViewModel.cameraPosition receives a new request (city change,
+    // onboarding). Pans and zooms don't update it, so re-applying a stale value on every return to
+    // this tab would throw the user back to the initial city.
     LaunchedEffect(cameraRegion) {
+        val requestedVersion = appState.cameraPositionVersion
+        if (requestedVersion == appliedCameraVersion) return@LaunchedEffect
+        appliedCameraVersion = requestedVersion
+
         val targetCameraPosition = cameraRegion.toGoogleCameraPosition()
         val currentTarget = cameraPositionState.position.target
         val latDiff = abs(currentTarget.latitude - targetCameraPosition.target.latitude)
@@ -260,6 +271,9 @@ fun MapExplorerView(
             // Match the dark style's base color so the map doesn't flash white before tiles load
             googleMapOptionsFactory = {
                 GoogleMapOptions().apply {
+                    // Create the map already at the camera: otherwise its first frames render the
+                    // default (0, 0) world view before the state applies, a jump across continents
+                    camera(cameraPositionState.position)
                     if (isDarkTheme) backgroundColor(0xFF242F3E.toInt())
                 }
             },
@@ -269,7 +283,9 @@ fun MapExplorerView(
                 zoomControlsEnabled = false,
                 compassEnabled = true
             ),
-            contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = 90.dp)
+            // No map controls live at the bottom (compass is top-left, zoom/location are off) and
+            // the FAB sits bottom-right, away from the bottom-left Google logo: only a small margin
+            contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = Dimensions.ThemeSpacing * 2)
         ) {
             reports.forEach { report ->
                 key(report.id) {
@@ -305,14 +321,6 @@ fun MapExplorerView(
                 markerSize = 50.dp
             )
         }
-
-        // Bottom gradient overlay matching iOS MapExplorerView.bottom
-        BottomMapGradient(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(225.dp)
-        )
 
         // Top CustomTabBar inset matching iOS safeAreaInset(edge: .top)
         Column(
@@ -375,11 +383,9 @@ fun MapExplorerView(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .windowInsetsPadding(
-                    WindowInsets.ime.union(
-                        WindowInsets.navigationBars.add(WindowInsets(bottom = 84.dp))
-                    )
-                )
+                // TabBarView already reserves the navigation bar; only the part of the keyboard
+                // rising above it pushes the overlay
+                .windowInsetsPadding(WindowInsets.ime.excludingTabBar())
                 .padding(top = 68.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
         ) {
             val overviewReport = searchedReportOverview
@@ -524,28 +530,6 @@ fun MapExplorerView(
             }
         )
     }
-}
-
-@Composable
-private fun BottomMapGradient(
-    modifier: Modifier = Modifier
-) {
-    val isDark = isSystemInDarkTheme()
-    val baseColor = if (isDark) Color.Black else Color.White
-
-    Box(
-        modifier = modifier
-            .background(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.5f to baseColor.copy(alpha = 0.1f),
-                        1.0f to baseColor.copy(alpha = 0.9f)
-                    )
-                )
-            )
-            .blur(radius = 30.dp)
-    )
 }
 
 // Equivalent to iOS MapExplorerView.annotationView(_:)

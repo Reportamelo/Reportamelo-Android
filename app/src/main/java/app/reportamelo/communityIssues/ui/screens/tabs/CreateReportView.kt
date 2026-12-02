@@ -268,7 +268,8 @@ fun CreateReportView(
                     start = 16.dp,
                     end = 16.dp,
                     top = 4.dp,
-                    bottom = 108.dp
+                    // The FAB is hidden on this route; TabBarView already reserves the bar
+                    bottom = Dimensions.ThemePadding
                 ),
                 horizontalArrangement = Arrangement.spacedBy(Dimensions.ThemeSpacing * 3),
                 verticalArrangement = Arrangement.spacedBy(Dimensions.ThemeSpacing * 3),
@@ -302,7 +303,7 @@ fun CreateReportView(
 
             val sheetState = rememberModalBottomSheetState(
                 skipPartiallyExpanded = true,
-                confirmValueChange = { false }
+                confirmValueChange = ReportLimitSheetConfirmValueChange
             )
 
             ModalBottomSheet(
@@ -327,6 +328,15 @@ fun CreateReportView(
         }
     }
 }
+
+/**
+ * The report limit sheet cannot be swiped or tapped away (iOS `interactiveDismissDisabled`): it
+ * closes only through its own actions. Only [SheetValue.Hidden] is vetoed. Vetoing every value
+ * also vetoes [SheetValue.Expanded], so `SheetState.show()` never opens the sheet while its
+ * transparent full-screen dialog window still takes every touch: the app looks frozen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+internal val ReportLimitSheetConfirmValueChange: (SheetValue) -> Boolean = { it != SheetValue.Hidden }
 
 @Composable
 fun CardView(
