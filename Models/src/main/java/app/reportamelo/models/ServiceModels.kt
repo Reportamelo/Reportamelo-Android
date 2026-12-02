@@ -8,6 +8,19 @@ data class OAuthSignInPayload(
     val token: String
 )
 
+/** Body of `POST /v1/auth/otp/send`. */
+@Serializable
+data class OtpSendPayload(
+    val email: String
+)
+
+/** Body of `POST /v1/auth/otp/verify`. */
+@Serializable
+data class OtpVerifyPayload(
+    val email: String,
+    val otp: String
+)
+
 @Serializable
 data class AuthPayload(
     val token: String,
