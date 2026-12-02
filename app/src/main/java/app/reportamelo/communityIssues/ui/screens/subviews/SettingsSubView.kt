@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.subviews
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -916,7 +917,7 @@ fun SettingsSubView(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(100.dp))
+                Spacer(modifier = Modifier.height(Dimensions.FabClearance))
             }
         }
     }

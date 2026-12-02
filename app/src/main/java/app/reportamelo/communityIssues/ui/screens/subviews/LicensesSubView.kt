@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.subviews
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,9 +26,6 @@ import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.LicensesViewModel
 import app.reportamelo.communityIssues.datamodel.AssetLicenseSource
 import app.reportamelo.communityIssues.datamodel.License
-
-/** Room under the list for the floating tab bar this screen is shown under (same as CreateReportView). */
-private val FloatingTabBarClearance = 108.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,7 +98,7 @@ fun LicensesSubView(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = FloatingTabBarClearance
+                    bottom = Dimensions.FabClearance
                 )
             ) {
                 state.licenses.forEach { license ->

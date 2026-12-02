@@ -207,7 +207,7 @@ fun SimpleView(
                         start = 20.dp,
                         end = 20.dp,
                         top = 16.dp,
-                        bottom = 120.dp
+                        bottom = Dimensions.FabClearance
                     ),
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {

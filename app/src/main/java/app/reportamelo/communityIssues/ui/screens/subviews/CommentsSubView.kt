@@ -31,6 +31,7 @@ import app.reportamelo.communityIssues.ui.theme.LightCardBackground
 import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,7 +167,8 @@ fun CommentsSubView(
                             start = 16.dp,
                             end = 16.dp,
                             top = 12.dp,
-                            bottom = 24.dp
+                            // Room for the FAB floating over the last card
+                            bottom = Dimensions.FabClearance
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -208,13 +210,13 @@ fun CommentsSubView(
                                     }
                                 },
                                 content = {
+                                    // Same subtle lift as the report cards in MyReportsSubView
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(24.dp),
                                         color = cardBackground,
                                         tonalElevation = 0.dp,
-                                        shadowElevation = 2.dp,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                        shadowElevation = 0.5.dp
                                     ) {
                                         Box(modifier = Modifier.padding(16.dp)) {
                                             CommentRow(

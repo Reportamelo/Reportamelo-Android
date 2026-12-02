@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.subviews
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -373,7 +374,7 @@ fun ReportsAndViolationsCenterView(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)
+                            contentPadding = PaddingValues(top = 16.dp, bottom = Dimensions.FabClearance)
                         ) {
                             items(
                                 items = indictedModeratedContent,
@@ -425,7 +426,7 @@ fun ReportsAndViolationsCenterView(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)
+                            contentPadding = PaddingValues(top = 16.dp, bottom = Dimensions.FabClearance)
                         ) {
                             items(
                                 items = myComplaints,

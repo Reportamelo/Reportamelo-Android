@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.screens.subviews
 
+import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -62,6 +63,7 @@ import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.ui.theme.Dimensions
 
 val IssueTypes.color: Color
     get() = when (this) {
@@ -804,7 +806,8 @@ fun MyReportsSubView(
                             start = 16.dp,
                             end = 16.dp,
                             top = 12.dp,
-                            bottom = 24.dp
+                            // Room for the FAB floating over the last card
+                            bottom = Dimensions.FabClearance
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -902,7 +905,7 @@ fun MyReportsSubView(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.excludingTabBar())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         )
     }
