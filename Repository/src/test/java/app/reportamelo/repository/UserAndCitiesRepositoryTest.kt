@@ -384,4 +384,75 @@ class UserAndCitiesRepositoryTest {
         repo.sendDevice("completion:state:successfully")
         assertFalse(capturedPayload?.deviceToken?.contains("completion:state") == true)
     }
+
+    @Test
+    fun `UserRepository OTP login maps session codes, headers and backend errors`() = runBlocking {
+        val repo = UserRepository()
+        val sentHeaders = mutableListOf<Map<String, String>>()
+        val verifyPayloads = mutableListOf<app.reportamelo.models.OtpVerifyPayload>()
+
+        repo.service = object : app.reportamelo.network.services.UserService() {
+            override suspend fun sendLoginOtp(
+                payload: app.reportamelo.models.OtpSendPayload,
+                headers: Map<String, String>
+            ): GenericResponse {
+                sentHeaders += headers
+                return when (payload.email) {
+                    "ana@gmail.com" -> GenericResponse(id = "-1", code = "OTP_SENT", message = "OTP sent successfully.")
+                    "x@bankours.com" -> throw app.reportamelo.network.ServiceError.BadRequest(
+                        GenericResponse(code = "DISPOSABLE_EMAIL", message = "Disposable")
+                    )
+                    "busy@gmail.com" -> throw app.reportamelo.network.ServiceError.TooManyRequests
+                    else -> throw app.reportamelo.network.ServiceError.ServerError("SERVICE_UNAVAILABLE")
+                }
+            }
+
+            override suspend fun verifyLoginOtp(
+                payload: app.reportamelo.models.OtpVerifyPayload,
+                headers: Map<String, String>
+            ): LoginWithOAuthProviderResponse {
+                verifyPayloads += payload
+                return when (payload.otp) {
+                    "NEW123" -> LoginWithOAuthProviderResponse(
+                        code = "USER_CREATED_WITH_OTP", authSessionId = "s-new", authProvider = "OTP",
+                        publicUserData = app.reportamelo.models.PublicUserData(userId = "u-new")
+                    )
+                    "OLD123" -> LoginWithOAuthProviderResponse(
+                        code = "USER_LOGGED_IN_WITH_OTP", authSessionId = "s-old", authProvider = "OTP",
+                        publicUserData = app.reportamelo.models.PublicUserData(userId = "u-old")
+                    )
+                    "OFF123" -> throw app.reportamelo.network.ServiceError.Forbidden(
+                        GenericResponse(code = "USER_DISABLED", message = "User is disabled.")
+                    )
+                    else -> throw app.reportamelo.network.ServiceError.BadRequest(
+                        GenericResponse(code = "INVALID_OTP", message = "Invalid OTP.")
+                    )
+                }
+            }
+        }
+
+        assertEquals("OTP_SENT", repo.sendLoginOtp("ana@gmail.com").code)
+        assertEquals("SV", sentHeaders.first()["CountryCode"])
+        assertNotNull(sentHeaders.first()["CityId"])
+        assertEquals(Apis.CLIENT_TYPE_APP, sentHeaders.first()[Apis.CLIENT_TYPE_HEADER])
+
+        fun sendError(email: String) = runCatching { runBlocking { repo.sendLoginOtp(email) } }.exceptionOrNull()
+        assertEquals(app.reportamelo.commons.CommonIntercommunicationErrors.InvalidPetition("DISPOSABLE_EMAIL"), sendError("x@bankours.com"))
+        assertEquals(app.reportamelo.commons.CommonIntercommunicationErrors.InvalidPetition("LIMIT_EXCEEDED"), sendError("busy@gmail.com"))
+        assertEquals(app.reportamelo.commons.CommonIntercommunicationErrors.ServerError("SERVICE_UNAVAILABLE"), sendError("down@gmail.com"))
+
+        val (newState, newSession, newData) = repo.verifyLoginOtp("ana@gmail.com", "NEW123")
+        assertEquals(UserOAuthResultState.FIRST_LOGIN, newState)
+        assertEquals("s-new", newSession)
+        assertEquals("u-new", newData.userId)
+
+        val (oldState, oldSession, _) = repo.verifyLoginOtp("ana@gmail.com", "OLD123")
+        assertEquals(UserOAuthResultState.EXISTING, oldState)
+        assertEquals("s-old", oldSession)
+
+        fun verifyError(otp: String) = runCatching { runBlocking { repo.verifyLoginOtp("ana@gmail.com", otp) } }.exceptionOrNull()
+        assertEquals(app.reportamelo.commons.CommonIntercommunicationErrors.Forbidden("USER_DISABLED"), verifyError("OFF123"))
+        assertEquals(app.reportamelo.commons.CommonIntercommunicationErrors.InvalidPetition("INVALID_OTP"), verifyError("BAD123"))
+        assertEquals(app.reportamelo.models.OtpVerifyPayload("ana@gmail.com", "NEW123"), verifyPayloads.first())
+    }
 }

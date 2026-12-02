@@ -101,4 +101,45 @@ class MapExplorerRepositoryTest {
             cityId = "city-1"
         )
     }
+
+    private fun serviceFailingReportWith(error: Exception) = object : MapExplorerService() {
+        override suspend fun report(id: String, headers: Map<String, String>): MapExplorerReport {
+            throw error
+        }
+    }
+
+    @Test(expected = CommonIntercommunicationErrors.NotFound::class)
+    fun `report maps NotFound so a deep link to a missing report is reported as such`() = runTest {
+        MapExplorerRepository.service = serviceFailingReportWith(ServiceError.NotFound)
+
+        MapExplorerRepository.report("SV-SSC-20260906-40nPehqkecslz7GJ", "SV", "")
+    }
+
+    @Test(expected = CommonIntercommunicationErrors.InvalidPetition::class)
+    fun `report maps BadRequest to InvalidPetition`() = runTest {
+        MapExplorerRepository.service = serviceFailingReportWith(
+            ServiceError.BadRequest(GenericResponse(message = "Invalid", code = "INVALID_ID"))
+        )
+
+        MapExplorerRepository.report("invalid", "SV", "")
+    }
+
+    @Test
+    fun `report forwards the id and headers to MapExplorerService`() = runTest {
+        var capturedId: String? = null
+        var capturedHeaders: Map<String, String>? = null
+        MapExplorerRepository.service = object : MapExplorerService() {
+            override suspend fun report(id: String, headers: Map<String, String>): MapExplorerReport {
+                capturedId = id
+                capturedHeaders = headers
+                throw ServiceError.NotFound
+            }
+        }
+
+        runCatching { MapExplorerRepository.report("SV-SSC-20260906-40nPehqkecslz7GJ", "SV", "") }
+
+        assertEquals("SV-SSC-20260906-40nPehqkecslz7GJ", capturedId)
+        assertEquals("SV", capturedHeaders?.get("CountryCode"))
+        assertEquals("", capturedHeaders?.get("CityId"))
+    }
 }
