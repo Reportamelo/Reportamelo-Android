@@ -1,5 +1,7 @@
 package app.reportamelo.communityIssues.ui.screens.modals
 
+import app.reportamelo.communityIssues.ui.theme.Dimensions
+import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -364,15 +366,17 @@ fun UserProfileScreen(
                     }
 
                     // Bottom Section: Log Out button & Terms/Privacy/EULA/Policies links
-                    // Mirrors iOS .safeAreaInset(edge: .bottom) positioned above FloatingBottomBar
+                    // Mirrors iOS .safeAreaInset(edge: .bottom). Inside the Profile tab
+                    // (onDismiss == null) TabBarView already reserves the navigation bar and the
+                    // section only leaves room for the FAB floating over it
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
+                            .windowInsetsPadding(WindowInsets.navigationBars.excludingTabBar())
                             .padding(horizontal = 20.dp)
                             .padding(
                                 top = 8.dp,
-                                bottom = if (onDismiss == null) 90.dp else 16.dp
+                                bottom = if (onDismiss == null) Dimensions.FabClearance else 16.dp
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
