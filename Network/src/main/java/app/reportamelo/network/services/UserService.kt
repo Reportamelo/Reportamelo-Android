@@ -21,6 +21,16 @@ open class UserService(private val client: ServiceClient = ServiceClient(Apis.ap
         return client.post("auth/Apple/tokenSignInOrLogin", payload, headers, withOAuth = true)
     }
 
+    /** Sends a one-time login code to the email. Answers `OTP_SENT` on success. */
+    open suspend fun sendLoginOtp(payload: OtpSendPayload, headers: Map<String, String>): GenericResponse {
+        return client.post("auth/otp/send", payload, headers)
+    }
+
+    /** Exchanges a valid code for a citizen session (`USER_CREATED_WITH_OTP` / `USER_LOGGED_IN_WITH_OTP`). */
+    open suspend fun verifyLoginOtp(payload: OtpVerifyPayload, headers: Map<String, String>): LoginWithOAuthProviderResponse {
+        return client.post("auth/otp/verify", payload, headers)
+    }
+
     open suspend fun refresh(headers: Map<String, String>) {
         client.get<EmptyResponse>("auth/refresh/token", headers, withOAuth = true)
     }
