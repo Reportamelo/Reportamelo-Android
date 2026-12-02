@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -55,6 +57,15 @@ enum class MapModeOption(val title: String, @StringRes val titleRes: Int, val ma
     HYBRID("Hybrid", R.string.hybrid, MapType.HYBRID)
 }
 
+/**
+ * Part of the search bar's top margin (20dp) the map's bottom padding gives back, so the Google
+ * logo sits close above the bar rather than a full margin away.
+ */
+private val SearchBarLogoOverlap = 12.dp
+
+/** Keeps the Google logo clear of the screen's rounded bottom corner. */
+private val SearchBarLogoInset = 16.dp
+
 @SuppressLint("MissingPermission")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -83,6 +94,8 @@ fun MapPickerScreen(
         )
     }
     var searchText by remember { mutableStateOf("") }
+    val density = LocalDensity.current
+    var searchBarHeightPx by remember { mutableIntStateOf(0) }
     var hasUserInteracted by remember { mutableStateOf(false) }
 
     val initialLatLng = remember { LatLng(initialCoordinate.lat, initialCoordinate.lng) }
@@ -90,7 +103,7 @@ fun MapPickerScreen(
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(
             LatLng(initialCoordinate.lat, initialCoordinate.lng),
-            16f
+            24f
         )
     }
 
@@ -298,9 +311,21 @@ fun MapPickerScreen(
                         )
                     }
 
+                    // Clamped: before the first measure the bar reads 0 and padding cannot be negative
+                    val searchBarLogoPadding =
+                        (with(density) { searchBarHeightPx.toDp() } - SearchBarLogoOverlap).coerceAtLeast(0.dp)
                     GoogleMap(
                         modifier = Modifier.fillMaxSize(),
                         cameraPositionState = cameraPositionState,
+                        // Like iOS, the Google logo sits just above the floating search bar instead
+                        // of under it, and inset from the screen's rounded corner. contentPadding
+                        // also moves the camera target to the center of the padded area, and the
+                        // confirmed location is that target: the padding must stay symmetric so the
+                        // target matches the reticle drawn at the center of this Box.
+                        contentPadding = PaddingValues(
+                            horizontal = SearchBarLogoInset,
+                            vertical = searchBarLogoPadding
+                        ),
                         // Match the dark style's base color so the map doesn't flash white before tiles load
                         googleMapOptionsFactory = {
                             GoogleMapOptions().apply {
@@ -417,6 +442,8 @@ fun MapPickerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        // Measured with its insets and margins: the map reserves this room for the logo
+                        .onSizeChanged { searchBarHeightPx = it.height }
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 20.dp),
                     shape = RoundedCornerShape(28.dp),
