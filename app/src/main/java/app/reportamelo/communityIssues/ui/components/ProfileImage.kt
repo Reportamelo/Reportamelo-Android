@@ -44,6 +44,7 @@ import app.reportamelo.communityIssues.helpers.toHex
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.res.stringResource
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 @Composable
 fun CustomBlurryOverlay(
@@ -275,6 +276,7 @@ fun ProfileImage(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             containerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)
         ) {
+            DisableNavigationBarScrim()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

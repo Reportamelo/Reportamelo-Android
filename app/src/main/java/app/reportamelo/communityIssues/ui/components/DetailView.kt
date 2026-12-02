@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.helpers.localized
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 private const val DEFAULT_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256094549412/5224354917"
 
@@ -75,6 +76,8 @@ fun DetailView(
     var showReportOptionsMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(report.id) {
+        // Placeholder shown while a deep-linked report loads: nothing to fetch yet
+        if (report.id.isBlank()) return@LaunchedEffect
         viewModel.initialize(report)
     }
 
@@ -547,6 +550,7 @@ fun DetailViewPreview(
                 ModalBottomSheet(
                     onDismissRequest = { isPresented = false }
                 ) {
+                    DisableNavigationBarScrim()
                     DetailView(
                         modifier = Modifier.skeleton(isRedacted = isLoading),
                         report = MapExplorerMockedData.shared.report,

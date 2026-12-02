@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.reportamelo.commons.IssueStatus
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
 /** Acciones del menú contextual de un reporte. Espejo de `reportContextMenu` en iOS. */
 enum class ReportAction {
@@ -120,6 +121,7 @@ fun ReportActionsBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState
     ) {
+        DisableNavigationBarScrim()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
