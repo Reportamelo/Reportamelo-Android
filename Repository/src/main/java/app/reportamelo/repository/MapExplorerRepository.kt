@@ -14,12 +14,11 @@ object MapExplorerRepository {
         )
     )
 
-    suspend fun reportsByLocation(lat: Double, lng: Double, radius: Int, severityId: Int?, issueTypeId: Int?, cityId: String): List<MapExplorerReport> {
+    // Forwards the whole query, like iOS MapExplorerRepository.listReportsStream(for:): the status
+    // filter of the map chips travels in statusIds
+    suspend fun reportsByLocation(query: MapExplorerQueryParams, cityId: String): List<MapExplorerReport> {
         return try {
-            val issueTypes = if (issueTypeId != null) listOf(issueTypeId) else emptyList()
-            val severities = if (severityId != null) listOf(severityId) else emptyList()
-            val q = MapExplorerQueryParams(lat = lat, lng = lng, radius = radius, issueTypeIds = issueTypes, severityIds = severities, statusIds = emptyList())
-            service.reports(q, mapOf("CountryCode" to "SV", "CityId" to cityId))
+            service.reports(query, mapOf("CountryCode" to "SV", "CityId" to cityId))
         } catch (e: ServiceError.BadRequest) {
             throw CommonIntercommunicationErrors.InvalidPetition(e.response.code)
         } catch (e: Exception) {
