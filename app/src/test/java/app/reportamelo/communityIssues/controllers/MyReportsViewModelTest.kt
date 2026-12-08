@@ -9,13 +9,16 @@ import app.reportamelo.models.PaginatedResponse
 import app.reportamelo.models.ReportDAO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -188,5 +191,92 @@ class MyReportsViewModelTest {
         assertEquals(0, DeepLinkRouter.shared.activeTab.value)
 
         collector.cancel()
+    }
+
+    private fun page(
+        number: Int,
+        documents: List<ReportDAO>,
+        hasNext: Boolean = false
+    ) = PaginatedResponse(
+        documents = documents,
+        total = documents.size,
+        page = number,
+        documentsPerPage = 5,
+        totalPages = if (hasNext) number + 1 else number,
+        hasNext = hasNext,
+        hasPrev = number > 1
+    )
+
+    @Test
+    fun `refresh reloads the first page without the full-screen loader`() =
+        runTest(testDispatcher) {
+            var serverReports = listOf(dao(id = "a"))
+            val viewModel = MyReportsViewModel(
+                listByUserProvider = { number -> flowOf(page(number, serverReports)) }
+            )
+            viewModel.fetchReports()
+            advanceUntilIdle()
+
+            serverReports = listOf(dao(id = "b"), dao(id = "a"))
+            viewModel.refresh()
+
+            // PullToRefreshBox necesita el flag en cuanto se invoca onRefresh.
+            assertTrue(viewModel.isRefreshing.value)
+            assertFalse(viewModel.isLoading.value)
+
+            advanceUntilIdle()
+
+            assertFalse(viewModel.isRefreshing.value)
+            assertEquals(listOf("b", "a"), viewModel.reports.value.map { it.id })
+        }
+
+    @Test
+    fun `a failed refresh keeps the current reports`() = runTest(testDispatcher) {
+        var failing = false
+        val viewModel = MyReportsViewModel(
+            listByUserProvider = { number ->
+                if (failing) throw IllegalStateException("network down")
+                flowOf(page(number, listOf(dao(id = "a"))))
+            }
+        )
+        viewModel.fetchReports()
+        advanceUntilIdle()
+
+        failing = true
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.isRefreshing.value)
+        assertEquals(listOf("a"), viewModel.reports.value.map { it.id })
+    }
+
+    @Test
+    fun `refresh cancels a next page still in flight`() = runTest(testDispatcher) {
+        val requestedPages = mutableListOf<Int>()
+        val viewModel = MyReportsViewModel(
+            listByUserProvider = { number ->
+                requestedPages += number
+                if (number == 1) {
+                    flowOf(page(1, listOf(dao(id = "a")), hasNext = true))
+                } else {
+                    flow { awaitCancellation() }
+                }
+            }
+        )
+        viewModel.fetchReports()
+        advanceUntilIdle()
+
+        viewModel.fetchReports(loadMore = true)
+        runCurrent()
+        assertTrue(viewModel.isLoadingMore.value)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(1, 2, 1), requestedPages)
+        assertFalse(viewModel.isLoadingMore.value)
+        assertFalse(viewModel.isRefreshing.value)
+        assertEquals(1, viewModel.currentPage.value)
+        assertEquals(listOf("a"), viewModel.reports.value.map { it.id })
     }
 }
