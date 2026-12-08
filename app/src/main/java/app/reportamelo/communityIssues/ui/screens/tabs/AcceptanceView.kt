@@ -7,9 +7,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,31 +20,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.reportamelo.communityIssues.ui.components.ThemedButton
 import app.reportamelo.communityIssues.ui.components.ThemedButtonType
-import app.reportamelo.communityIssues.ui.components.WebBrowserView
+import app.reportamelo.communityIssues.ui.components.InAppBrowserSheet
+import app.reportamelo.communityIssues.ui.components.rememberInAppBrowser
 import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import java.util.UUID
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
-import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
-data class URLItem(val id: UUID = UUID.randomUUID(), val url: Uri)
 data class LegalDocument(val id: UUID = UUID.randomUUID(), val url: Uri, val documentName: String)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AcceptanceView(
     modifier: Modifier = Modifier,
     nextStep: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
-    var selectedURLItem by remember { mutableStateOf<URLItem?>(null) }
+    val browser = rememberInAppBrowser()
     var accepted by remember { mutableStateOf(false) }
     val buttonMessage = stringResource(R.string.next)
+    val openDocumentLabel = stringResource(R.string.open_document)
 
     val legalLinks = remember {
         listOf(
@@ -73,20 +75,7 @@ fun AcceptanceView(
         Color.White.copy(alpha = 0.95f)
     }
 
-    selectedURLItem?.let { item ->
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { selectedURLItem = null },
-            sheetState = sheetState,
-            dragHandle = null
-        ) {
-            DisableNavigationBarScrim()
-            WebBrowserView(
-                url = item.url.toString(),
-                onDismiss = { selectedURLItem = null }
-            )
-        }
-    }
+    InAppBrowserSheet(browser)
 
     Box(
         modifier = modifier
@@ -109,6 +98,7 @@ fun AcceptanceView(
                     .fillMaxWidth()
                     .padding(top = 24.dp, bottom = 12.dp)
                     .padding(horizontal = 16.dp)
+                    .semantics { heading() }
             )
 
             Text(
@@ -140,8 +130,11 @@ fun AcceptanceView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(55.dp)
-                                .clickable { selectedURLItem = URLItem(url = link.url) }
+                                // min height so large font scales grow the row instead of clipping
+                                .heightIn(min = 55.dp)
+                                .clickable(role = Role.Button, onClickLabel = openDocumentLabel) {
+                                    browser.open(link.url.toString())
+                                }
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -182,12 +175,12 @@ fun AcceptanceView(
                     .padding(top = 8.dp, bottom = 36.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(acceptanceBoxBackground)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        accepted = !accepted
-                    }
+                    // Announced by TalkBack as a checkbox with its checked / not checked state
+                    .toggleable(
+                        value = accepted,
+                        role = Role.Checkbox,
+                        onValueChange = { accepted = it }
+                    )
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)

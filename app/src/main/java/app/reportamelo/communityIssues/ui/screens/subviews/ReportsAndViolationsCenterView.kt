@@ -261,10 +261,6 @@ fun ReportsAndViolationsCenterView(
                         color = cardBackground,
                         tonalElevation = 0.dp,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            0.5.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                        )
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

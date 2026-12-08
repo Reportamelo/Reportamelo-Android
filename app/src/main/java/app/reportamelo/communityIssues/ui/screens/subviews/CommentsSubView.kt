@@ -27,6 +27,8 @@ import app.reportamelo.commons.ViewOptions
 import app.reportamelo.communityIssues.controllers.MyCommentsViewModel
 import app.reportamelo.communityIssues.ui.components.CommentRow
 import app.reportamelo.communityIssues.ui.components.LoadingView
+import app.reportamelo.communityIssues.ui.components.RefreshableContainer
+import app.reportamelo.communityIssues.ui.components.refreshAccessibilityAction
 import app.reportamelo.communityIssues.ui.theme.LightCardBackground
 import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,7 @@ fun CommentsSubView(
 ) {
     val comments by viewModel.comments.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
 
     val isDark = isSystemInDarkTheme()
     val cardBackground = if (isDark) MaterialTheme.colorScheme.surface else LightCardBackground
@@ -79,10 +82,6 @@ fun CommentsSubView(
                         color = cardBackground,
                         tonalElevation = 0.dp,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            0.5.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                        ),
                         onClick = onBack
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -98,6 +97,8 @@ fun CommentsSubView(
 
                 Text(
                     text = subViewName,
+                    // Alternativa accesible al pull-to-refresh: el título siempre está en pantalla.
+                    modifier = Modifier.refreshAccessibilityAction(viewModel::refresh),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -105,8 +106,10 @@ fun CommentsSubView(
                 )
             }
 
-            // Content area
-            Box(
+            // Content area. Pull-to-refresh cubre la lista y el estado vacío.
+            RefreshableContainer(
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -119,46 +122,51 @@ fun CommentsSubView(
                         LoadingView()
                     }
                 } else if (comments.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 32.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier.size(64.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Forum,
-                                contentDescription = null,
-                                modifier = Modifier.size(56.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.ChatBubbleOutline,
-                                contentDescription = null,
+                    // Desplazable para que el gesto de pull-to-refresh llegue aunque no haya filas.
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        item {
+                            Column(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .align(Alignment.TopStart),
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                            )
+                                    .fillParentMaxSize()
+                                    .padding(horizontal = 32.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(64.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Forum,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(56.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.ChatBubbleOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .align(Alignment.TopStart),
+                                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = stringResource(R.string.no_comments_yet),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.please_tell_us_how_that_problem_affects_you_text),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF8E8E93),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.no_comments_yet),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.please_tell_us_how_that_problem_affects_you_text),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF8E8E93),
-                            textAlign = TextAlign.Center
-                        )
                     }
                 } else {
                     LazyColumn(

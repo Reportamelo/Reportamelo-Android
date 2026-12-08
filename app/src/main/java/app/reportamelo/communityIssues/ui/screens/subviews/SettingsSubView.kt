@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.helpers.localized
+import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 
 private val SecondaryHeaderAndFooterColor = Color(0xFF8E8E93)
 
@@ -350,9 +351,9 @@ fun SettingsSubView(
         }
 
         Column(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .radialGradientBackground(topLeading = true, radiusFraction = 0.54f)
         ) {
             // Custom Top Bar matching iOS Navigation Bar & MyReportsSubView
             Box(
@@ -361,6 +362,7 @@ fun SettingsSubView(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
+
             ) {
                 if (onBack != null) {
                     Surface(
@@ -372,7 +374,6 @@ fun SettingsSubView(
                         color = cardBackground,
                         tonalElevation = 0.dp,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

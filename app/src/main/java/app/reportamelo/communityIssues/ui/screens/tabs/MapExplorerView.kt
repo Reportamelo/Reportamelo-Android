@@ -1,10 +1,13 @@
 package app.reportamelo.communityIssues.ui.screens.tabs
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
@@ -12,8 +15,8 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.StartOffsetType
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -32,8 +35,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NaturePeople
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Warning
@@ -43,7 +48,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
@@ -52,12 +61,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import app.reportamelo.commons.IssueStatus
 import app.reportamelo.commons.IssueTypes
 import app.reportamelo.communityIssues.LocalAuthViewModel
@@ -87,16 +102,27 @@ import app.reportamelo.models.MapExplorerReport
 import app.reportamelo.services.SubscriptionManager
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.model.BitmapDescriptor
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
+import com.google.maps.android.clustering.Cluster
+import com.google.maps.android.clustering.ClusterItem
+import com.google.maps.android.clustering.ClusterManager
+import com.google.maps.android.clustering.view.DefaultClusterRenderer
 import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.GoogleMapComposable
+import com.google.maps.android.compose.MapEffect
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.MapsComposeExperimentalApi
+import com.google.maps.android.compose.clustering.Clustering
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,7 +132,21 @@ import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
-private val REPORT_ID_REGEX = Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
+// Max shadow blur (6dp) + max vertical offset (2dp) of ReportAnnotationView
+private val MarkerShadowMargin = 8.dp
+
+// Reports closer than about half this distance (dp, per axis) are grouped into a cluster. The
+// unselected annotation is 28dp wide, so markers that would overlap end up in the same cluster
+// while the ones a few blocks apart stay individual.
+private const val ClusterMaxDistance = 60
+
+// Padding around the reports when a cluster tap zooms to them. newLatLngBounds only takes a
+// uniform padding, so it has to clear the add-report FAB in the bottom-right corner (56dp + the
+// Scaffold's 16dp margin, minus the map's bottom contentPadding) plus the radius of a selected
+// marker (25dp): otherwise a report on that edge ends up under the FAB.
+private val ClusterBoundsPadding = 56.dp + 16.dp - Dimensions.ThemeSpacing * 2 + 25.dp
+
+private val REPORT_ID_REGEX =Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,6 +181,8 @@ fun MapExplorerView(
     val isPro by SubscriptionManager.isPro.collectAsState()
 
     var showLocationAlert by remember { mutableStateOf(false) }
+    // Reports currently grouped into a cluster marker (not drawn individually)
+    var clusteredReportIds by remember { mutableStateOf(emptySet<String>()) }
 
     val hasLocationPermission = remember(context) {
         ContextCompat.checkSelfPermission(
@@ -287,19 +329,18 @@ fun MapExplorerView(
             // the FAB sits bottom-right, away from the bottom-left Google logo: only a small margin
             contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = Dimensions.ThemeSpacing * 2)
         ) {
-            reports.forEach { report ->
-                key(report.id) {
-                    ReportMarker(
-                        report = report,
-                        isSelected = report.id == selectedPlaceID,
-                        onClick = {
-                            controller.setExpandedItem(report)
-                            controller.setSelectedPlaceID(report.id)
-                        }
-                    )
-                }
-            }
+            ReportClusters(
+                reports = reports,
+                selectedPlaceID = selectedPlaceID,
+                cameraPositionState = cameraPositionState,
+                onReportClick = { report ->
+                    controller.setExpandedItem(report)
+                    controller.setSelectedPlaceID(report.id)
+                },
+                onClusteredReportIdsChange = { clusteredReportIds = it }
+            )
 
+            // Outside the clustering: the searched place is never grouped with reports
             searchMarker?.let { marker ->
                 Marker(
                     state = MarkerState(
@@ -311,8 +352,11 @@ fun MapExplorerView(
             }
         }
 
-        // Pulse of the selected report, drawn over the map (see PulseRingsOverlay)
-        reports.firstOrNull { it.id == selectedPlaceID }?.let { selectedReport ->
+        // Pulse of the selected report, drawn over the map (see PulseRingsOverlay). Hidden while the
+        // report is grouped into a cluster: the rings would pulse around the cluster's count.
+        reports.firstOrNull {
+            it.id == selectedPlaceID && it.id !in clusteredReportIds
+        }?.let { selectedReport ->
             PulseRingsOverlay(
                 cameraPositionState = cameraPositionState,
                 center = LatLng(selectedReport.lat, selectedReport.lng),
@@ -532,40 +576,249 @@ fun MapExplorerView(
     }
 }
 
-// Equivalent to iOS MapExplorerView.annotationView(_:)
+// Equivalent to iOS MapExplorerView.annotationView(_:), grouping the reports that overlap.
+// Uses Clustering with a custom ClusterManager renderer instead of the clusterContent /
+// clusterItemContent overload: that renderer anchors icons at their bottom edge, which would
+// put the circle above the report and away from PulseRingsOverlay.
+@OptIn(MapsComposeExperimentalApi::class)
 @Composable
 @GoogleMapComposable
-private fun ReportMarker(
-    report: MapExplorerReport,
-    isSelected: Boolean,
-    onClick: () -> Unit
+private fun ReportClusters(
+    reports: List<MapExplorerReport>,
+    selectedPlaceID: String?,
+    cameraPositionState: CameraPositionState,
+    onReportClick: (MapExplorerReport) -> Unit,
+    onClusteredReportIdsChange: (Set<String>) -> Unit
 ) {
-    // Equivalent to iOS .animation(.easeInOut(duration: 0.25), value: isSelected)
-    val selectionProgress by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = tween(durationMillis = 250, easing = EaseInOut),
-        label = "ReportMarkerSelection"
-    )
-    val position = remember(report.lat, report.lng) { LatLng(report.lat, report.lng) }
-    val markerState = remember(position) { MarkerState(position = position) }
+    val context = LocalContext.current
+    val parentView = LocalView.current as ViewGroup
+    val compositionContext = rememberCompositionContext()
+    val iconRenderer = remember(parentView, compositionContext) {
+        MarkerIconRenderer(parentView, compositionContext)
+    }
+    val coroutineScope = rememberCoroutineScope()
+    val clusterBoundsPadding = with(LocalDensity.current) { ClusterBoundsPadding.roundToPx() }
+    val currentReports by rememberUpdatedState(reports)
+    val currentOnReportClick by rememberUpdatedState(onReportClick)
+    val currentOnClusteredReportIdsChange by rememberUpdatedState(onClusteredReportIdsChange)
 
-    // MarkerComposable rasterizes its content to a bitmap, so the animated progress
-    // is passed as a key to re-render the icon on every frame of the transition
-    MarkerComposable(
-        keys = arrayOf<Any>(report.id, selectionProgress, report.issueTypeId),
-        state = markerState,
-        anchor = Offset(0.5f, 0.5f),
-        zIndex = if (isSelected) 1f else 0f,
-        title = report.title,
-        onClick = {
-            onClick()
+    var clusterManager by remember { mutableStateOf<ClusterManager<ReportClusterItem>?>(null) }
+    var renderer by remember { mutableStateOf<ReportClusterRenderer?>(null) }
+    var maxZoom by remember { mutableFloatStateOf(21f) }
+
+    // A marker keeps the report it was created with: resolve the latest one by id
+    fun latestReport(item: ReportClusterItem): MapExplorerReport =
+        currentReports.firstOrNull { it.id == item.report.id } ?: item.report
+
+    MapEffect(iconRenderer) { map ->
+        val manager = ClusterManager<ReportClusterItem>(context, map)
+        val reportRenderer = ReportClusterRenderer(context, map, manager, iconRenderer)
+        reportRenderer.onClusteredReportIdsChange = { currentOnClusteredReportIdsChange(it) }
+        manager.renderer = reportRenderer
+        manager.algorithm.maxDistanceBetweenClusteredItems = ClusterMaxDistance
+
+        manager.setOnClusterItemClickListener { item ->
+            currentOnReportClick(latestReport(item))
             true
         }
-    ) {
-        ReportAnnotationView(
-            report = report,
-            selectionProgress = selectionProgress
+        manager.setOnClusterClickListener { cluster ->
+            val zoom = cameraPositionState.position.zoom
+            val positions = cluster.items.map { it.position }
+            if (zoom >= maxZoom) {
+                // Already at the closest zoom and still grouped (same or almost the same
+                // location): open one of its reports so they don't become unreachable
+                cluster.items.firstOrNull()?.let { currentOnReportClick(latestReport(it)) }
+            } else {
+                val update = if (positions.all { it == positions.first() }) {
+                    CameraUpdateFactory.newLatLngZoom(cluster.position, minOf(zoom + 2f, maxZoom))
+                } else {
+                    val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
+                    CameraUpdateFactory.newLatLngBounds(bounds, clusterBoundsPadding)
+                }
+                coroutineScope.launch {
+                    try {
+                        cameraPositionState.animate(update = update, durationMs = 400)
+                    } catch (_: Exception) {
+                        // Interrupted by a gesture, or the map has no size yet
+                    }
+                }
+            }
+            true
+        }
+
+        maxZoom = map.maxZoomLevel
+        renderer = reportRenderer
+        clusterManager = manager
+    }
+
+    // Equivalent to iOS .animation(.easeInOut(duration: 0.25), value: isSelected). The icons are
+    // static bitmaps, so each frame of the transition re-renders the markers that change size.
+    LaunchedEffect(renderer, selectedPlaceID) {
+        val reportRenderer = renderer ?: return@LaunchedEffect
+        // Start from what the markers show, so an interrupted transition doesn't jump
+        val initialProgress = reportRenderer.selectionProgressSnapshot()
+        val reportIds = initialProgress.keys + listOfNotNull(selectedPlaceID)
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 250, easing = EaseInOut)
+        ) { fraction, _ ->
+            reportIds.forEach { reportId ->
+                val start = initialProgress[reportId] ?: 0f
+                val end = if (reportId == selectedPlaceID) 1f else 0f
+                reportRenderer.setSelectionProgress(reportId, start + (end - start) * fraction)
+            }
+        }
+    }
+
+    val items = remember(reports) { reports.map(::ReportClusterItem) }
+    clusterManager?.let { manager ->
+        Clustering(items = items, clusterManager = manager)
+    }
+}
+
+// Identity is the report id plus what its marker shows: an unchanged report keeps its marker
+// across reloads (filter, city, refresh) while an edited one (moved, new type) is re-rendered.
+// With the id alone the renderer would consider the clusters unchanged and keep the stale marker.
+private class ReportClusterItem(val report: MapExplorerReport) : ClusterItem {
+    private val position = LatLng(report.lat, report.lng)
+
+    override fun getPosition(): LatLng = position
+    override fun getTitle(): String = report.title
+    override fun getSnippet(): String? = null
+
+    // Null keeps the marker's z-index: ReportClusterRenderer raises the selected one
+    override fun getZIndex(): Float? = null
+
+    override fun equals(other: Any?): Boolean =
+        other is ReportClusterItem &&
+            other.report.id == report.id &&
+            other.position == position &&
+            other.report.issueTypeId == report.issueTypeId &&
+            other.report.title == report.title
+
+    override fun hashCode(): Int = report.id.hashCode()
+}
+
+// Draws the report annotations and the cluster circles, centered on their location
+private class ReportClusterRenderer(
+    private val context: Context,
+    map: com.google.android.gms.maps.GoogleMap,
+    private val manager: ClusterManager<ReportClusterItem>,
+    private val iconRenderer: MarkerIconRenderer
+) : DefaultClusterRenderer<ReportClusterItem>(context, map, manager) {
+
+    var onClusteredReportIdsChange: (Set<String>) -> Unit = {}
+
+    // Selection progress (0 -> 1) of the markers that are selected or animating
+    private val selectionProgress = mutableMapOf<String, Float>()
+    private val itemIcons = mutableMapOf<Pair<Int, Boolean>, BitmapDescriptor>()
+    private val clusterIcons = mutableMapOf<Int, BitmapDescriptor>()
+
+    init {
+        // Any two overlapping reports are grouped; the default (4) leaves small piles overlapping
+        minClusterSize = 2
+    }
+
+    override fun onBeforeClusterItemRendered(item: ReportClusterItem, markerOptions: MarkerOptions) {
+        super.onBeforeClusterItemRendered(item, markerOptions)
+        val progress = selectionProgress[item.report.id] ?: 0f
+        markerOptions
+            .icon(itemIcon(item.report, progress))
+            .anchor(0.5f, 0.5f)
+            .zIndex(itemZIndex(progress))
+    }
+
+    override fun onBeforeClusterRendered(cluster: Cluster<ReportClusterItem>, markerOptions: MarkerOptions) {
+        super.onBeforeClusterRendered(cluster, markerOptions)
+        markerOptions
+            .anchor(0.5f, 0.5f)
+            .title(clusterTitle(cluster))
+    }
+
+    // A reused marker keeps its old title: refresh it so TalkBack reads the current count
+    override fun onClusterUpdated(cluster: Cluster<ReportClusterItem>, marker: Marker) {
+        super.onClusterUpdated(cluster, marker)
+        marker.title = clusterTitle(cluster)
+    }
+
+    // The marker title is what TalkBack announces: without it a cluster is just "Map Marker".
+    // The cluster click listener consumes the tap, so no info window shows this title.
+    private fun clusterTitle(cluster: Cluster<ReportClusterItem>): String =
+        context.resources.getQuantityString(R.plurals.reports_in_cluster, cluster.size, cluster.size)
+
+    override fun getDescriptorForCluster(cluster: Cluster<ReportClusterItem>): BitmapDescriptor {
+        // Counts above 99 share the "99+" icon
+        val count = cluster.size.coerceAtMost(100)
+        return clusterIcons.getOrPut(count) {
+            iconRenderer.render { ClusterAnnotationView(count = count) }
+        }
+    }
+
+    override fun onClustersChanged(clusters: Set<Cluster<ReportClusterItem>>) {
+        super.onClustersChanged(clusters)
+        onClusteredReportIdsChange(
+            clusters
+                .filter { shouldRenderAsCluster(it) }
+                .flatMapTo(mutableSetOf()) { cluster -> cluster.items.map { it.report.id } }
         )
+    }
+
+    fun selectionProgressSnapshot(): Map<String, Float> = selectionProgress.toMap()
+
+    fun setSelectionProgress(reportId: String, progress: Float) {
+        if (progress > 0f) selectionProgress[reportId] = progress else selectionProgress.remove(reportId)
+        // No marker while the report is grouped: it gets the progress when it's drawn again
+        val marker = manager.markerCollection.markers
+            .firstOrNull { getClusterItem(it)?.report?.id == reportId } ?: return
+        marker.setIcon(itemIcon(getClusterItem(marker).report, progress))
+        marker.zIndex = itemZIndex(progress)
+    }
+
+    private fun itemZIndex(progress: Float): Float = if (progress > 0f) 1f else 0f
+
+    private fun itemIcon(report: MapExplorerReport, progress: Float): BitmapDescriptor {
+        val render = {
+            iconRenderer.render { ReportAnnotationView(report = report, selectionProgress = progress) }
+        }
+        // Only the resting sizes repeat; the frames of a selection transition are drawn once
+        return when (progress) {
+            0f, 1f -> itemIcons.getOrPut(report.issueTypeId to (progress == 1f), render)
+            else -> render()
+        }
+    }
+}
+
+// Rasterizes Compose content into a marker icon, like MarkerComposable does: the view is attached
+// just long enough to compose, measure and draw into a bitmap.
+private class MarkerIconRenderer(
+    private val parent: ViewGroup,
+    private val compositionContext: CompositionContext
+) {
+    private val layoutCanvas = android.graphics.Canvas()
+
+    fun render(content: @Composable () -> Unit): BitmapDescriptor {
+        val view = ComposeView(parent.context).apply {
+            setParentCompositionContext(compositionContext)
+            setContent(content)
+        }
+        parent.addView(view)
+        try {
+            // ComposeView lays out its nodes in the draw pass: draw once to trigger it
+            view.draw(layoutCanvas)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(parent.width, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(parent.height, View.MeasureSpec.AT_MOST)
+            )
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val bitmap = createBitmap(
+                view.measuredWidth.coerceAtLeast(1),
+                view.measuredHeight.coerceAtLeast(1)
+            ).applyCanvas { view.draw(this) }
+            return BitmapDescriptorFactory.fromBitmap(bitmap)
+        } finally {
+            parent.removeView(view)
+        }
     }
 }
 
@@ -622,6 +875,7 @@ private fun PulseRingsOverlay(
     }
 }
 
+// Maps out icons
 @Composable
 private fun ReportAnnotationView(
     modifier: Modifier = Modifier,
@@ -630,8 +884,8 @@ private fun ReportAnnotationView(
 ) {
     val iconVector: ImageVector = remember(report.issueTypeId) {
         when (IssueTypes.fromIdentifier(report.issueTypeId)) {
-            IssueTypes.ROAD -> Icons.Default.Build
-            IssueTypes.PUBLIC_SPACE -> Icons.Default.Warning
+            IssueTypes.ROAD -> Icons.Default.AddRoad
+            IssueTypes.PUBLIC_SPACE -> Icons.Default.NaturePeople
             IssueTypes.BUILDING -> Icons.Default.ReportProblem
             else -> Icons.Default.Place
         }
@@ -641,19 +895,24 @@ private fun ReportAnnotationView(
     val iconPadding = lerp(3.dp, 8.dp, selectionProgress)
 
     Box(
-        modifier = modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+        // The icon is rasterized to a bitmap of this size: the margin leaves room for the shadow
+        // (blur + offset) so it isn't cut off at the edges. Symmetric, so the anchor (0.5, 0.5)
+        // still lands on the center of the circle.
+        modifier = modifier
+            .padding(MarkerShadowMargin)
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .size(circleSize)
+                // The selected marker rises: a larger, softer shadow
+                .markerShadow(
+                    blur = lerp(3.dp, 6.dp, selectionProgress),
+                    offsetY = lerp(1.dp, 2.dp, selectionProgress)
+                )
                 .clip(CircleShape)
                 .background(Color.White)
-                .border(
-                    width = 2.dp,
-                    color = Color.Gray.copy(alpha = 0.4f),
-                    shape = CircleShape
-                )
                 .padding(iconPadding),
             contentAlignment = Alignment.Center
         ) {
@@ -663,6 +922,61 @@ private fun ReportAnnotationView(
                 tint = Color.Black,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+    }
+}
+
+// Cluster marker: same white circle and shadow as ReportAnnotationView, with the report count.
+// Grows slightly with the count and caps the label at "99+".
+@Composable
+private fun ClusterAnnotationView(
+    modifier: Modifier = Modifier,
+    count: Int
+) {
+    val label = if (count > 99) "99+" else count.toString()
+    val circleSize = when {
+        count < 10 -> 34.dp
+        count < 100 -> 38.dp
+        else -> 44.dp
+    }
+    // Sized in dp: the circle is fixed, so the system font scale must not overflow it
+    val fontSize = with(LocalDensity.current) { (if (count < 100) 14.dp else 13.dp).toSp() }
+
+    Box(
+        modifier = modifier.padding(MarkerShadowMargin),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(circleSize)
+                .markerShadow(blur = 4.dp, offsetY = 1.5.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = Color.Black,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+// Modifier.shadow relies on RenderNode elevation, which the software bitmap canvas marker icons
+// are rasterized into ignores. Paint.setShadowLayer does render there, so the shadow is drawn by
+// hand behind the circle.
+private fun Modifier.markerShadow(blur: Dp, offsetY: Dp): Modifier = drawWithCache {
+    val shadowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        setShadowLayer(blur.toPx(), 0f, offsetY.toPx(), Color.Black.copy(alpha = 0.35f).toArgb())
+    }
+    onDrawBehind {
+        drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawCircle(center.x, center.y, size.minDimension / 2, shadowPaint)
         }
     }
 }

@@ -27,8 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.CityFilter
 import app.reportamelo.communityIssues.controllers.CitySelectionViewModel
@@ -80,8 +82,8 @@ fun CitySelectionView(
 
     Scaffold(
         modifier = modifier
-            .fillMaxSize()
-            .radialGradientBackground(topLeading = true, radiusFraction = 0.54f),
+            .fillMaxSize(),
+//            .radialGradientBackground(topLeading = true, radiusFraction = 0.54f),
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
@@ -90,8 +92,11 @@ fun CitySelectionView(
                         text = stringResource(R.string.select_a_city),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onBackground,
+//                        textAlign = TextAlign.Center
                     )
+
+
                 },
                 navigationIcon = {
                     if (onBack != null) {
@@ -103,7 +108,6 @@ fun CitySelectionView(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface,
                             shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(

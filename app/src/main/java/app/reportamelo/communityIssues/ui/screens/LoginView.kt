@@ -24,8 +24,9 @@ import app.reportamelo.communityIssues.controllers.LoginViewModel
 import app.reportamelo.communityIssues.services.OtpLoginResult
 import app.reportamelo.communityIssues.services.OtpStatus
 import app.reportamelo.communityIssues.ui.components.LinksView
-import app.reportamelo.communityIssues.ui.icons.MailOutlined
-import app.reportamelo.communityIssues.ui.icons.NoAccountsOutlined
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.NoAccounts
 import app.reportamelo.communityIssues.ui.screens.animations.borderBeam
 import app.reportamelo.communityIssues.ui.theme.LoraFontFamily
 import app.reportamelo.models.AuthPayload
@@ -154,7 +155,7 @@ fun LoginView(
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
                                     Icon(
-                                        imageVector = MailOutlined,
+                                        imageVector = Icons.Outlined.Mail,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -171,7 +172,7 @@ fun LoginView(
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
                                     Icon(
-                                        imageVector = NoAccountsOutlined,
+                                        imageVector = Icons.Outlined.NoAccounts,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )

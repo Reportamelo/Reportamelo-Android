@@ -53,6 +53,8 @@ import app.reportamelo.communityIssues.controllers.MyReportsViewModel
 import app.reportamelo.communityIssues.datamodel.*
 import app.reportamelo.communityIssues.ui.components.DeleteReportConfirmationDialog
 import app.reportamelo.communityIssues.ui.components.ReportAction
+import app.reportamelo.communityIssues.ui.components.RefreshableContainer
+import app.reportamelo.communityIssues.ui.components.refreshAccessibilityAction
 import app.reportamelo.communityIssues.ui.components.ReportActionsBottomSheet
 import kotlinx.coroutines.launch
 import app.reportamelo.communityIssues.datamodel.Report
@@ -604,6 +606,7 @@ fun MyReportsSubView(
     val reports by viewModel.reports.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val refreshID by viewModel.refreshID.collectAsState()
     val deletingReportIds by viewModel.deletingReportIds.collectAsState()
 
@@ -731,10 +734,6 @@ fun MyReportsSubView(
                         color = cardBackground,
                         tonalElevation = 0.dp,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(
-                            0.5.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                        ),
                         onClick = onBack
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -750,6 +749,8 @@ fun MyReportsSubView(
 
                 Text(
                     text = subViewName,
+                    // Alternativa accesible al pull-to-refresh: el título siempre está en pantalla.
+                    modifier = Modifier.refreshAccessibilityAction(viewModel::refresh),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -757,8 +758,10 @@ fun MyReportsSubView(
                 )
             }
 
-            // Content area
-            Box(
+            // Content area. Pull-to-refresh cubre la lista y el estado vacío.
+            RefreshableContainer(
+                isRefreshing = isRefreshing,
+                onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -771,33 +774,38 @@ fun MyReportsSubView(
                         LoadingView()
                     }
                 } else if (reports.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 32.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = Color(0xFF8E8E93)
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.no_reports_yet),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.please_send_us_reports),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF8E8E93),
-                            textAlign = TextAlign.Center
-                        )
+                    // Desplazable para que el gesto de pull-to-refresh llegue aunque no haya filas.
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillParentMaxSize()
+                                    .padding(horizontal = 32.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(56.dp),
+                                    tint = Color(0xFF8E8E93)
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = stringResource(R.string.no_reports_yet),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.please_send_us_reports),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF8E8E93),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(
