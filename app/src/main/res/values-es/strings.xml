@@ -176,4 +176,11 @@
     <string name="report_timeline_error">No pudimos cargar la línea de tiempo.</string>
     <string name="report_deleted">Reporte eliminado</string>
     <string name="report_delete_failed">No pudimos eliminar el reporte.</string>
+    <string name="in_app_browser_link_blocked">Este enlace no se puede abrir aquí.</string>
+    <string name="in_app_browser_loading">Cargando página</string>
+    <string name="open_document">abrir documento</string>
+    <plurals name="reports_in_cluster">
+        <item quantity="one">%d reporte</item>
+        <item quantity="other">%d reportes</item>
+    </plurals>
 </resources>

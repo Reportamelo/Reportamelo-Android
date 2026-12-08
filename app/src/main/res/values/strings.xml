@@ -176,4 +176,11 @@
     <string name="report_timeline_error">We couldn\'t load the timeline.</string>
     <string name="report_deleted">Report deleted</string>
     <string name="report_delete_failed">We couldn\'t delete the report.</string>
+    <string name="in_app_browser_link_blocked">This link can\'t be opened here.</string>
+    <string name="in_app_browser_loading">Loading page</string>
+    <string name="open_document">open document</string>
+    <plurals name="reports_in_cluster">
+        <item quantity="one">%d report</item>
+        <item quantity="other">%d reports</item>
+    </plurals>
 </resources>
