@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -62,6 +63,8 @@ fun ColorGrid(
             
             Box(
                 modifier = Modifier
+                    // La celda del grid impone su ancho: sin esto el círculo se estira a píldora.
+                    .wrapContentSize()
                     .size(40.dp)
                     .scale(scale)
                     .clip(CircleShape)

@@ -160,14 +160,15 @@ fun DetailView(
                     .fillMaxWidth()
                     .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+
             ) {
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .toolbarButtonBackground()
+                        .toolbarButtonBackground(),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,

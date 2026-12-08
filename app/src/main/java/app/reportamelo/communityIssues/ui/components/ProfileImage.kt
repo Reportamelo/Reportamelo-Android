@@ -1,10 +1,22 @@
 package app.reportamelo.communityIssues.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +36,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -33,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +60,8 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
+import app.reportamelo.communityIssues.ui.theme.toolbarButtonBackground
+import kotlinx.coroutines.launch
 
 @Composable
 fun CustomBlurryOverlay(
@@ -70,6 +87,18 @@ fun CustomBlurryOverlay(
         )
     }
 }
+
+/** Lo que muestra el círculo principal. Cada cambio de valor dispara la transición. */
+private sealed interface AvatarDisplay {
+    data object Uploading : AvatarDisplay
+    data class Local(val bitmap: Bitmap) : AvatarDisplay
+    data object Guest : AvatarDisplay
+    data class Remote(val url: String) : AvatarDisplay
+    data class Monogram(val text: String, val color: Color) : AvatarDisplay
+}
+
+private const val AVATAR_FADE_MS = 260
+private const val SHEET_SWAP_MS = 240
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +143,18 @@ fun ProfileImage(
         }
     }
 
+    // Se mantiene fuera del `if (showPicker)` para poder animar el cierre antes de quitar el sheet.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetScope = rememberCoroutineScope()
+
+    /** Cierra el sheet con su animación y después lo saca de la composición. */
+    fun dismissPicker() {
+        sheetScope.launch { sheetState.hide() }.invokeOnCompletion {
+            // Aunque la animación se cancele (la pantalla se fue), el picker no debe reabrirse.
+            profile.setShowPicker(false)
+        }
+    }
+
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -131,63 +172,87 @@ fun ProfileImage(
                 if (bitmap != null) {
                     profile.setSelectedAvatarOptionView(AvatarCreatedFrom.PHOTO)
                     profile.uploadProfilePicture(bitmap, AvatarCreatedFrom.PHOTO)
-                    profile.setShowPicker(false)
+                    dismissPicker()
                 }
             } catch (_: Exception) {
             }
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            profile.setSelectedAvatarOptionView(AvatarCreatedFrom.CAMERA)
-            profile.uploadProfilePicture(bitmap, AvatarCreatedFrom.CAMERA)
-            profile.setShowPicker(false)
-        }
+    // `CAMERA` está declarado en el manifiesto: sin el permiso concedido, abrir la cámara crashea.
+    val takePhoto = rememberCameraCapture { bitmap ->
+        profile.setSelectedAvatarOptionView(AvatarCreatedFrom.CAMERA)
+        profile.uploadProfilePicture(bitmap, AvatarCreatedFrom.CAMERA)
+        dismissPicker()
+    }
+
+    val isDark = isSystemInDarkTheme()
+    val localImage = profileImage
+    val avatarDisplay: AvatarDisplay = when {
+        isUploading -> AvatarDisplay.Uploading
+        localImage != null -> AvatarDisplay.Local(localImage)
+        isGuest -> AvatarDisplay.Guest
+        avatarURL != null &&
+            selectedOption != AvatarCreatedFrom.MONOGRAM &&
+            selectedOption != AvatarCreatedFrom.INITIALS -> AvatarDisplay.Remote(avatarURL.toString())
+        else -> AvatarDisplay.Monogram(fallbackText, mainAvatarBgColor)
     }
 
     Box(
         modifier = modifier.size(130.dp)
     ) {
-        Box(
+        // Sin borde: en iOS el aro claro viene del glassEffect(), que en Android se ve como un contorno.
+        AnimatedContent(
+            targetState = avatarDisplay,
+            transitionSpec = {
+                (fadeIn(tween(AVATAR_FADE_MS)) +
+                    scaleIn(tween(AVATAR_FADE_MS, easing = FastOutSlowInEasing), initialScale = 0.92f))
+                    .togetherWith(fadeOut(tween(AVATAR_FADE_MS)))
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .shadow(elevation = 8.dp, shape = CircleShape)
-                .clip(CircleShape)
-                .background(if (isGuest) Color(0xFFE5E5EA) else mainAvatarBgColor)
-                .border(width = 1.5.dp, color = Color.White.copy(alpha = 0.7f), shape = CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                isUploading -> {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier.size(36.dp)
-                    )
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+            label = "avatarContent"
+        ) { display ->
+            when (display) {
+                AvatarDisplay.Uploading -> {
+                    // Igual que iOS: círculo neutro con indicador discreto mientras sube.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(if (isDark) Color(0xFF2C2C2E) else Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF8E8E93),
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
-                profileImage != null -> {
+                is AvatarDisplay.Local -> {
                     Image(
-                        bitmap = profileImage!!.asImageBitmap(),
+                        bitmap = display.bitmap.asImageBitmap(),
                         contentDescription = stringResource(R.string.profile_image),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                isGuest -> {
+                AvatarDisplay.Guest -> {
                     Image(
                         painter = painterResource(id = R.drawable.user_b),
                         contentDescription = stringResource(R.string.guest_avatar),
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFFE5E5EA))
                     )
                 }
-                avatarURL != null &&
-                    selectedOption != AvatarCreatedFrom.MONOGRAM &&
-                    selectedOption != AvatarCreatedFrom.INITIALS -> {
+                is AvatarDisplay.Remote -> {
                     SubcomposeAsyncImage(
-                        model = avatarURL.toString(),
+                        model = display.url,
                         contentDescription = stringResource(R.string.profile_image),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -205,10 +270,10 @@ fun ProfileImage(
                         }
                     )
                 }
-                else -> {
+                is AvatarDisplay.Monogram -> {
                     AvatarMonogramCircle(
-                        text = fallbackText,
-                        backgroundColor = mainAvatarBgColor
+                        text = display.text,
+                        backgroundColor = display.color
                     )
                 }
             }
@@ -217,7 +282,6 @@ fun ProfileImage(
         // Edit pencil button at BottomEnd (matching iOS overlay(alignment: .bottomTrailing))
         val editBgColor = if (isGuest) Color(0xFF48484A) else Color(0xFFF57C00)
         val editIconTint = if (isGuest) Color.White.copy(alpha = 0.55f) else Color.White
-        val editBorderColor = if (isGuest) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.85f)
 
         Box(
             modifier = Modifier
@@ -227,8 +291,7 @@ fun ProfileImage(
                 .shadow(elevation = 3.dp, shape = CircleShape)
                 .clip(CircleShape)
                 .background(editBgColor)
-                .border(width = 1.dp, color = editBorderColor, shape = CircleShape)
-                .clickable(enabled = !isGuest) {
+                .clickable(enabled = !isGuest, role = Role.Button) {
                     profile.setShowPicker(true)
                 },
             contentAlignment = Alignment.Center
@@ -267,213 +330,246 @@ fun ProfileImage(
         var currentColor by remember(selectedColorHex) {
             mutableStateOf(Color.fromHex(selectedColorHex))
         }
-        val isDark = isSystemInDarkTheme()
 
+        // Scrim por defecto de Material (como en MyReportsSubView): tapa lo que queda debajo
+        // en lugar del desenfoque de iOS.
         ModalBottomSheet(
             onDismissRequest = { profile.setShowPicker(false) },
-            scrimColor = Color.Transparent,
+            sheetState = sheetState,
             dragHandle = null,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             containerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF9F9FB)
         ) {
             DisableNavigationBarScrim()
-            Column(
+            // Cambio de vista dentro del sheet: fundido con desenfoque y la altura se ajusta,
+            // como la transición de iOS entre "Create your Avatar from" y "Edit your Monogram".
+            AnimatedContent(
+                targetState = currentView,
+                transitionSpec = {
+                    (fadeIn(tween(SHEET_SWAP_MS, delayMillis = SHEET_SWAP_MS / 3)) +
+                        scaleIn(
+                            tween(SHEET_SWAP_MS, delayMillis = SHEET_SWAP_MS / 3),
+                            initialScale = 0.96f
+                        ))
+                        .togetherWith(
+                            fadeOut(tween(SHEET_SWAP_MS / 2)) +
+                                scaleOut(tween(SHEET_SWAP_MS / 2), targetScale = 1.02f)
+                        )
+                        .using(
+                            SizeTransform(clip = false) { _, _ ->
+                                tween(SHEET_SWAP_MS + SHEET_SWAP_MS / 3, easing = FastOutSlowInEasing)
+                            }
+                        )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 20.dp)
                     .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                when (currentView) {
-                    AvatarCreatedFrom.OPTIONS_SELECTOR -> {
-                        AvatarSheetHeaderView(
-                            title = stringResource(R.string.create_your_avatar_from),
-                            onClose = { profile.setShowPicker(false) }
-                        )
+                contentAlignment = Alignment.TopCenter,
+                label = "avatarSheetContent"
+            ) { view ->
+                // Modifier.blur solo tiene efecto en API 31+; antes queda el fundido.
+                val blurRadius by transition.animateDp(
+                    transitionSpec = { tween(SHEET_SWAP_MS) },
+                    label = "avatarSheetBlur"
+                ) { state -> if (state == EnterExitState.Visible) 0.dp else 10.dp }
 
-                        Spacer(modifier = Modifier.height(28.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .blur(blurRadius, BlurredEdgeTreatment.Unbounded),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    when (view) {
+                        AvatarCreatedFrom.OPTIONS_SELECTOR -> {
+                            AvatarSheetHeaderView(
+                                title = stringResource(R.string.create_your_avatar_from),
+                                onClose = { dismissPicker() }
+                            )
 
-                        val googleInitial = userName.trim().take(1).lowercase().ifEmpty { "t" }
-                        val monogramText = profile.getMonogram().ifEmpty { "T" }
-                        val initialsText = profile.getInitials().ifEmpty { "TE" }
+                            Spacer(modifier = Modifier.height(28.dp))
 
-                        // Row 1: Google Auth, Monogram, Initials
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            AvatarOptionItem(
-                                label = "Google Auth",
-                                isSelected = selectedOption == AvatarCreatedFrom.GOOGLE_AUTH,
-                                onClick = {
-                                    profile.applyGoogleAvatar {
-                                        profile.setShowPicker(false)
+                            val googleInitial = userName.trim().take(1).lowercase().ifEmpty { "t" }
+                            val monogramText = profile.getMonogram().ifEmpty { "T" }
+                            val initialsText = profile.getInitials().ifEmpty { "TE" }
+
+                            // Row 1: Google Auth, Monogram, Initials
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                AvatarOptionItem(
+                                    label = "Google Auth",
+                                    isSelected = selectedOption == AvatarCreatedFrom.GOOGLE_AUTH,
+                                    onClick = {
+                                        profile.applyGoogleAvatar { dismissPicker() }
+                                    }
+                                ) {
+                                    val targetUrl = googleAvatarURL ?: avatarURL
+                                    if (targetUrl != null) {
+                                        SubcomposeAsyncImage(
+                                            model = targetUrl.toString(),
+                                            contentDescription = stringResource(R.string.google_auth_avatar),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                            loading = {
+                                                AvatarPreviewCircle(
+                                                    text = googleInitial,
+                                                    backgroundColor = googleFallbackColor,
+                                                    fontWeight = FontWeight.Normal
+                                                )
+                                            },
+                                            error = {
+                                                AvatarPreviewCircle(
+                                                    text = googleInitial,
+                                                    backgroundColor = googleFallbackColor,
+                                                    fontWeight = FontWeight.Normal
+                                                )
+                                            }
+                                        )
+                                    } else {
+                                        AvatarPreviewCircle(
+                                            text = googleInitial,
+                                            backgroundColor = googleFallbackColor,
+                                            fontWeight = FontWeight.Normal
+                                        )
                                     }
                                 }
-                            ) {
-                                val targetUrl = googleAvatarURL ?: avatarURL
-                                if (targetUrl != null) {
-                                    SubcomposeAsyncImage(
-                                        model = targetUrl.toString(),
-                                        contentDescription = stringResource(R.string.google_auth_avatar),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                        loading = {
-                                            AvatarPreviewCircle(
-                                                text = googleInitial,
-                                                backgroundColor = googleFallbackColor,
-                                                fontWeight = FontWeight.Normal
-                                            )
-                                        },
-                                        error = {
-                                            AvatarPreviewCircle(
-                                                text = googleInitial,
-                                                backgroundColor = googleFallbackColor,
-                                                fontWeight = FontWeight.Normal
-                                            )
-                                        }
-                                    )
-                                } else {
+
+                                AvatarOptionItem(
+                                    label = stringResource(R.string.monogram),
+                                    isSelected = selectedOption == AvatarCreatedFrom.MONOGRAM,
+                                    onClick = {
+                                        currentView = AvatarCreatedFrom.MONOGRAM
+                                    }
+                                ) {
                                     AvatarPreviewCircle(
-                                        text = googleInitial,
-                                        backgroundColor = googleFallbackColor,
-                                        fontWeight = FontWeight.Normal
+                                        text = monogramText,
+                                        backgroundColor = currentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                AvatarOptionItem(
+                                    label = stringResource(R.string.initials),
+                                    isSelected = selectedOption == AvatarCreatedFrom.INITIALS,
+                                    onClick = {
+                                        currentView = AvatarCreatedFrom.INITIALS
+                                    }
+                                ) {
+                                    AvatarPreviewCircle(
+                                        text = initialsText,
+                                        backgroundColor = currentColor,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
 
-                            AvatarOptionItem(
-                                label = stringResource(R.string.monogram),
-                                isSelected = selectedOption == AvatarCreatedFrom.MONOGRAM,
-                                onClick = {
-                                    currentView = AvatarCreatedFrom.MONOGRAM
-                                }
+                            Spacer(modifier = Modifier.height(24.dp))
+
+                            // Row 2: Photo, Camera, empty slot (3-column alignment matching iOS LazyVGrid)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.Top
                             ) {
-                                AvatarPreviewCircle(
-                                    text = monogramText,
-                                    backgroundColor = currentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                AvatarOptionItem(
+                                    label = stringResource(R.string.photo),
+                                    isSelected = selectedOption == AvatarCreatedFrom.PHOTO,
+                                    onClick = {
+                                        galleryLauncher.launch("image/*")
+                                    }
+                                ) {
+                                    AvatarIconPreviewCircle(
+                                        icon = Icons.Outlined.PhotoLibrary,
+                                        contentDescription = stringResource(R.string.photo),
+                                        backgroundColor = googleFallbackColor
+                                    )
+                                }
+
+                                AvatarOptionItem(
+                                    label = stringResource(R.string.camera),
+                                    isSelected = selectedOption == AvatarCreatedFrom.CAMERA,
+                                    onClick = takePhoto
+                                ) {
+                                    AvatarIconPreviewCircle(
+                                        icon = Icons.Outlined.CameraAlt,
+                                        contentDescription = stringResource(R.string.camera),
+                                        backgroundColor = googleFallbackColor
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(88.dp))
                             }
 
-                            AvatarOptionItem(
-                                label = stringResource(R.string.initials),
-                                isSelected = selectedOption == AvatarCreatedFrom.INITIALS,
-                                onClick = {
-                                    currentView = AvatarCreatedFrom.INITIALS
-                                }
-                            ) {
-                                AvatarPreviewCircle(
-                                    text = initialsText,
-                                    backgroundColor = currentColor,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        // Row 2: Photo, Camera, empty slot (3-column alignment matching iOS LazyVGrid)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            AvatarOptionItem(
-                                label = stringResource(R.string.photo),
-                                isSelected = selectedOption == AvatarCreatedFrom.PHOTO,
-                                onClick = {
-                                    galleryLauncher.launch("image/*")
-                                }
-                            ) {
-                                AvatarIconPreviewCircle(
-                                    icon = Icons.Outlined.PhotoLibrary,
-                                    contentDescription = stringResource(R.string.photo),
-                                    backgroundColor = googleFallbackColor
-                                )
+                        AvatarCreatedFrom.MONOGRAM, AvatarCreatedFrom.INITIALS -> {
+                            // `view`, no `currentView`: durante la salida se dibuja el estado anterior.
+                            val activeOption = view
+                            val previewText = if (activeOption == AvatarCreatedFrom.INITIALS) {
+                                profile.getInitials().ifEmpty { "TE" }
+                            } else {
+                                profile.getMonogram().ifEmpty { "T" }
                             }
 
-                            AvatarOptionItem(
-                                label = stringResource(R.string.camera),
-                                isSelected = selectedOption == AvatarCreatedFrom.CAMERA,
-                                onClick = {
-                                    cameraLauncher.launch(null)
+                            AvatarSheetHeaderView(
+                                title = stringResource(R.string.edit_your_monogram),
+                                onClose = {
+                                    currentView = AvatarCreatedFrom.OPTIONS_SELECTOR
                                 }
-                            ) {
-                                AvatarIconPreviewCircle(
-                                    icon = Icons.Outlined.CameraAlt,
-                                    contentDescription = stringResource(R.string.camera),
-                                    backgroundColor = googleFallbackColor
-                                )
-                            }
+                            )
 
-                            Spacer(modifier = Modifier.width(88.dp))
+                            Spacer(modifier = Modifier.height(24.dp))
+
+                            MonogramView(
+                                text = previewText,
+                                backgroundColor = currentColor,
+                                mode = MonogramMode.PREVIEW
+                            )
+
+                            Spacer(modifier = Modifier.height(28.dp))
+
+                            ColorGrid(
+                                selectedColor = currentColor,
+                                colors = profile.backgroundColors,
+                                onColorSelected = { color ->
+                                    currentColor = color
+                                    profile.setSelectedAvatarColor(color.toHex())
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(20.dp))
+
+                            ThemedButton(
+                                message = stringResource(R.string.save),
+                                type = ThemedButtonType.OUTLINE,
+                                style = ThemedButtonStyle.NORMAL,
+                                isLoading = isUploading,
+                                onClick = {
+                                    profile.setSelectedAvatarOptionView(activeOption)
+                                    profile.setSelectedAvatarColor(currentColor.toHex())
+                                    val generatedBitmap = profile.createAvatarBitmap(
+                                        text = previewText,
+                                        backgroundColorInt = currentColor.toArgb()
+                                    )
+                                    // Igual que iOS: el sheet baja mientras el avatar pasa a "subiendo"
+                                    // y luego aparece el nuevo con fundido.
+                                    profile.uploadProfilePicture(generatedBitmap, activeOption)
+                                    dismissPicker()
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        else -> Unit
                     }
-
-                    AvatarCreatedFrom.MONOGRAM, AvatarCreatedFrom.INITIALS -> {
-                        val activeOption = currentView
-                        val previewText = if (activeOption == AvatarCreatedFrom.INITIALS) {
-                            profile.getInitials().ifEmpty { "TE" }
-                        } else {
-                            profile.getMonogram().ifEmpty { "T" }
-                        }
-
-                        AvatarSheetHeaderView(
-                            title = stringResource(R.string.edit_your_monogram),
-                            onClose = {
-                                currentView = AvatarCreatedFrom.OPTIONS_SELECTOR
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        MonogramView(
-                            text = previewText,
-                            backgroundColor = currentColor,
-                            mode = MonogramMode.PREVIEW
-                        )
-
-                        Spacer(modifier = Modifier.height(28.dp))
-
-                        ColorGrid(
-                            selectedColor = currentColor,
-                            colors = profile.backgroundColors,
-                            onColorSelected = { color ->
-                                currentColor = color
-                                profile.setSelectedAvatarColor(color.toHex())
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        ThemedButton(
-                            message = stringResource(R.string.save),
-                            type = ThemedButtonType.OUTLINE,
-                            style = ThemedButtonStyle.NORMAL,
-                            isLoading = isUploading,
-                            onClick = {
-                                profile.setSelectedAvatarOptionView(activeOption)
-                                profile.setSelectedAvatarColor(currentColor.toHex())
-                                val generatedBitmap = profile.createAvatarBitmap(
-                                    text = previewText,
-                                    backgroundColorInt = currentColor.toArgb()
-                                )
-                                profile.uploadProfilePicture(generatedBitmap, activeOption)
-                                profile.setShowPicker(false)
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    else -> Unit
                 }
             }
         }
@@ -486,31 +582,23 @@ private fun AvatarSheetHeaderView(
     title: String,
     onClose: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        // Mismo botón de cerrar que el toolbar de DetailView.
+        IconButton(
+            onClick = onClose,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .size(40.dp)
-                .shadow(elevation = 2.dp, shape = CircleShape)
                 .clip(CircleShape)
-                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
-                .border(
-                    width = 1.dp,
-                    color = if (isDark) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.12f),
-                    shape = CircleShape
-                )
-                .clickable { onClose() },
-            contentAlignment = Alignment.Center
+                .toolbarButtonBackground()
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = Icons.Filled.Close,
                 contentDescription = stringResource(R.string.close),
-                tint = if (isDark) Color.White else Color.Black,
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurface
             )
         }
 

@@ -1,16 +1,8 @@
 package app.reportamelo.communityIssues.ui.components
 
-import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,8 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import app.reportamelo.communityIssues.controllers.ImagePhase
 import app.reportamelo.communityIssues.controllers.PhotoUploadTracker
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
@@ -41,12 +31,6 @@ import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.helpers.localized
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 @Composable
 fun PhotoChooser(
     modifier: Modifier = Modifier,
@@ -60,8 +44,6 @@ fun PhotoChooser(
     val report by model.report.collectAsState()
 
     var alertErrorMessage by remember { mutableStateOf<String?>(null) }
-    var showCameraRationaleDialog by remember { mutableStateOf(false) }
-    var showCameraSettingsDialog by remember { mutableStateOf(false) }
 
     val startParallelUpload: (PhotoUploadTracker) -> Unit = { tracker ->
         coroutineScope.launch {
@@ -145,58 +127,8 @@ fun PhotoChooser(
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            enqueueCapturedBitmap(bitmap)
-        }
-    }
-
-    val launchCameraSafely: () -> Unit = {
-        try {
-            cameraLauncher.launch(null)
-        } catch (e: SecurityException) {
-            showCameraSettingsDialog = true
-        } catch (e: ActivityNotFoundException) {
-            alertErrorMessage = localized(R.string.no_camera_application_is_available_on_this_device, "No camera application is available on this device.")
-        } catch (e: Exception) {
-            alertErrorMessage = e.localizedMessage ?: localized(R.string.unable_to_open_the_camera, "Unable to open the camera.")
-        }
-    }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted: Boolean ->
-        if (isGranted) {
-            launchCameraSafely()
-        } else {
-            val activity = context.findActivity()
-            val shouldShowRationale = activity != null &&
-                ActivityCompat.shouldShowRequestPermissionRationale(
-                    activity,
-                    Manifest.permission.CAMERA
-                )
-            if (shouldShowRationale) {
-                showCameraRationaleDialog = true
-            } else {
-                showCameraSettingsDialog = true
-            }
-        }
-    }
-
-    val requestOrLaunchCamera: () -> Unit = {
-        val hasCameraPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.CAMERA
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasCameraPermission) {
-            launchCameraSafely()
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
+    // Permiso de cámara, diálogos y errores al abrirla: compartido con ProfileImage.
+    val requestOrLaunchCamera = rememberCameraCapture(onPhotoCaptured = enqueueCapturedBitmap)
 
     val handleDelete: (PhotoUploadTracker) -> Unit = { tracker ->
         coroutineScope.launch {
@@ -230,64 +162,6 @@ fun PhotoChooser(
             confirmButton = {
                 TextButton(onClick = { alertErrorMessage = null }) {
                     Text("OK")
-                }
-            }
-        )
-    }
-
-    if (showCameraRationaleDialog) {
-        AlertDialog(
-            onDismissRequest = { showCameraRationaleDialog = false },
-            title = { Text(stringResource(R.string.camera_permission_required)) },
-            text = {
-                Text(stringResource(R.string.please_allow_camera_access_so_you_can_take_photos_of_the_community_iss))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCameraRationaleDialog = false
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                ) {
-                    Text(stringResource(R.string.try_again))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCameraRationaleDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
-
-    if (showCameraSettingsDialog) {
-        AlertDialog(
-            onDismissRequest = { showCameraSettingsDialog = false },
-            title = { Text(stringResource(R.string.camera_access_disabled)) },
-            text = {
-                Text(stringResource(R.string.camera_permission_is_disabled_please_enable_camera_access_in_app_setti))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCameraSettingsDialog = false
-                        runCatching {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null)
-                            ).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.open_settings))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCameraSettingsDialog = false }) {
-                    Text(stringResource(R.string.cancel))
                 }
             }
         )
