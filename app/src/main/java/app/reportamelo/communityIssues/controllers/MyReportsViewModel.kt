@@ -17,6 +17,8 @@ import app.reportamelo.communityIssues.helpers.MapFocusCoordinator
 import app.reportamelo.communityIssues.helpers.MapFocusRequest
 import app.reportamelo.network.services.*
 import app.reportamelo.repository.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,60 +64,96 @@ class MyReportsViewModel @JvmOverloads constructor(
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    /** Refresco iniciado con pull-to-refresh: lo pinta el indicador, no el loader central. */
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private var loadMoreJob: Job? = null
+
     fun fetchReports(loadMore: Boolean = false) {
-        viewModelScope.launch {
-            if (loadMore) {
-                if (!_hasNext.value || _isLoadingMore.value) return@launch
-                _isLoadingMore.value = true
+        if (loadMore) {
+            if (!_hasNext.value || _isLoadingMore.value) return
+            _isLoadingMore.value = true
+            loadMoreJob = viewModelScope.launch {
                 _currentPage.value += 1
-            } else {
+                loadPage(loadMore = true)
+            }.also { job ->
+                // También corre si el refresh la cancela antes de arrancar (donde `finally` no).
+                job.invokeOnCompletion { _isLoadingMore.value = false }
+            }
+        } else {
+            viewModelScope.launch {
                 _isLoading.value = true
                 _currentPage.value = 1
-            }
-
-            try {
-                val stream = listByUserProvider(_currentPage.value)
-                val startIndex = (_currentPage.value - 1) * 5
-
-                stream.collect { result ->
-                    _hasNext.value = result.hasNext
-                    val documents = result.documents ?: return@collect
-                    val newReports = documents.map { it.toModel() }
-
-                    val currentReports = _reports.value.toMutableList()
-                    val mergedReports = mutableListOf<Report>()
-
-                    for (newReport in newReports) {
-                        val existing = currentReports.find { it.id == newReport.id }
-                        if (existing != null) {
-                            existing.update(from = newReport)
-                            mergedReports.add(existing)
-                        } else {
-                            mergedReports.add(newReport)
-                        }
-                    }
-
-                    if (loadMore) {
-                        if (currentReports.size >= startIndex) {
-                            _reports.value = currentReports.take(startIndex) + mergedReports
-                        } else {
-                            _reports.value = currentReports + mergedReports
-                        }
-                    } else {
-                        _reports.value = mergedReports
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                if (loadMore) {
-                    _currentPage.value -= 1
-                }
-            } finally {
-                if (loadMore) {
-                    _isLoadingMore.value = false
-                } else {
+                try {
+                    loadPage(loadMore = false)
+                } finally {
                     _isLoading.value = false
                 }
+            }
+        }
+    }
+
+    /**
+     * Recarga la primera página desde el pull-to-refresh. La lista actual se mantiene visible
+     * hasta que llega la respuesta; si falla, no se toca.
+     */
+    fun refresh() {
+        if (_isRefreshing.value) return
+        // Síncrono: PullToRefreshBox necesita ver `isRefreshing = true` justo tras `onRefresh`.
+        _isRefreshing.value = true
+        // Una página siguiente en vuelo se agregaría encima de la primera ya recargada.
+        loadMoreJob?.cancel()
+        viewModelScope.launch {
+            _currentPage.value = 1
+            try {
+                loadPage(loadMore = false)
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    private suspend fun loadPage(loadMore: Boolean) {
+        try {
+            val stream = listByUserProvider(_currentPage.value)
+            val startIndex = (_currentPage.value - 1) * 5
+
+            stream.collect { result ->
+                _hasNext.value = result.hasNext
+                val documents = result.documents ?: return@collect
+                val newReports = documents.map { it.toModel() }
+
+                val currentReports = _reports.value.toMutableList()
+                val mergedReports = mutableListOf<Report>()
+
+                for (newReport in newReports) {
+                    val existing = currentReports.find { it.id == newReport.id }
+                    if (existing != null) {
+                        existing.update(from = newReport)
+                        mergedReports.add(existing)
+                    } else {
+                        mergedReports.add(newReport)
+                    }
+                }
+
+                if (loadMore) {
+                    if (currentReports.size >= startIndex) {
+                        _reports.value = currentReports.take(startIndex) + mergedReports
+                    } else {
+                        _reports.value = currentReports + mergedReports
+                    }
+                } else {
+                    _reports.value = mergedReports
+                }
+            }
+        } catch (e: CancellationException) {
+            // Cancelada por un refresh: la página ya la fijó quien canceló.
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            if (loadMore) {
+                _currentPage.value -= 1
             }
         }
     }

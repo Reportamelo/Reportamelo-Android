@@ -180,11 +180,7 @@ class MapExplorerViewModel : ViewModel() {
 
         try {
             val fetchedReports = MapExplorerRepository.reportsByLocation(
-                lat = query.lat,
-                lng = query.lng,
-                radius = query.radius,
-                severityId = query.severityIds.firstOrNull(),
-                issueTypeId = query.issueTypeIds.firstOrNull(),
+                query = query,
                 cityId = authVm.selectedCity.value?.cityId ?: "1"
             )
             if (currentFetchID == fetchID) {
@@ -217,11 +213,7 @@ class MapExplorerViewModel : ViewModel() {
             )
 
             val fetchedReports = MapExplorerRepository.reportsByLocation(
-                lat = query.lat,
-                lng = query.lng,
-                radius = query.radius,
-                severityId = query.severityIds.firstOrNull(),
-                issueTypeId = query.issueTypeIds.firstOrNull(),
+                query = query,
                 cityId = authViewModel?.selectedCity?.value?.cityId ?: "1"
             )
             if (currentFetchID == fetchID) {

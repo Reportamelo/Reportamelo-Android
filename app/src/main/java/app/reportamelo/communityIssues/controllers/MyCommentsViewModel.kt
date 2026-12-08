@@ -6,6 +6,7 @@ import app.reportamelo.commons.SuccessfulResult
 import app.reportamelo.models.Comment
 import app.reportamelo.models.PaginatedResponse
 import app.reportamelo.repository.CommentsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,23 +41,52 @@ class MyCommentsViewModel @JvmOverloads constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    /** Refresco iniciado con pull-to-refresh: lo pinta el indicador, no el loader central. */
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     fun fetchComments(page: Int = 1) {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val result = listByUserProvider(page)
-                _paginatedResult.value = result
-                val documents = result.documents ?: emptyList()
-                if (page <= 1) {
-                    _comments.value = documents
-                } else {
-                    _comments.update { existing -> existing + documents }
-                }
-            } catch (_: Exception) {
-                // Keep current state when request fails, matching iOS CommentsSubView
+                loadPage(page)
             } finally {
                 _isLoading.value = false
             }
+        }
+    }
+
+    /**
+     * Recarga la primera página desde el pull-to-refresh. Los comentarios actuales se mantienen
+     * visibles hasta que llega la respuesta; si falla, no se tocan.
+     */
+    fun refresh() {
+        if (_isRefreshing.value) return
+        // Síncrono: PullToRefreshBox necesita ver `isRefreshing = true` justo tras `onRefresh`.
+        _isRefreshing.value = true
+        viewModelScope.launch {
+            try {
+                loadPage(1)
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    private suspend fun loadPage(page: Int) {
+        try {
+            val result = listByUserProvider(page)
+            _paginatedResult.value = result
+            val documents = result.documents ?: emptyList()
+            if (page <= 1) {
+                _comments.value = documents
+            } else {
+                _comments.update { existing -> existing + documents }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep current state when request fails, matching iOS CommentsSubView
         }
     }
 
