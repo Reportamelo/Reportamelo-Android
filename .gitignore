@@ -20,3 +20,4 @@ screenshots/
 *.log
 credentials
 .claude/
+.agents/
