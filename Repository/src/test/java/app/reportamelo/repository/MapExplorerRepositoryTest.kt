@@ -64,19 +64,24 @@ class MapExplorerRepositoryTest {
             }
         }
 
-        val result = MapExplorerRepository.reportsByLocation(
+        val query = MapExplorerQueryParams(
             lat = 13.7269865,
             lng = -89.1809165,
             radius = 600,
-            severityId = 1,
-            issueTypeId = 1,
+            issueTypeIds = listOf(1),
+            severityIds = listOf(1),
+            statusIds = listOf(2, 3)
+        )
+
+        val result = MapExplorerRepository.reportsByLocation(
+            query = query,
             cityId = "577119db-c0d2-474a-98fa-d58c8a7e307f"
         )
 
         assertEquals(1, result.size)
         assertEquals(sampleReport, result[0])
-        assertEquals(listOf(1), capturedQuery?.issueTypeIds)
-        assertEquals(listOf(1), capturedQuery?.severityIds)
+        // The status filter of the map chips must reach the service
+        assertEquals(query, capturedQuery)
         assertEquals("SV", capturedHeaders?.get("CountryCode"))
         assertEquals("577119db-c0d2-474a-98fa-d58c8a7e307f", capturedHeaders?.get("CityId"))
     }
@@ -93,11 +98,14 @@ class MapExplorerRepositoryTest {
         }
 
         MapExplorerRepository.reportsByLocation(
-            lat = 13.7269865,
-            lng = -89.1809165,
-            radius = 600,
-            severityId = 1,
-            issueTypeId = 1,
+            query = MapExplorerQueryParams(
+                lat = 13.7269865,
+                lng = -89.1809165,
+                radius = 600,
+                issueTypeIds = listOf(1),
+                severityIds = listOf(1),
+                statusIds = emptyList()
+            ),
             cityId = "city-1"
         )
     }
