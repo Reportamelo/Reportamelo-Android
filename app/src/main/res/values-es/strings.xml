@@ -183,4 +183,10 @@
         <item quantity="one">%d reporte</item>
         <item quantity="other">%d reportes</item>
     </plurals>
+    <string name="public_service">Servicio público</string>
+    <string name="health_and_sanitation">Salud y saneamiento</string>
+    <string name="security">Seguridad</string>
+    <string name="education">Educación</string>
+    <string name="urban_development">Desarrollo urbano</string>
+    <string name="contraventions">Contravenciones</string>
 </resources>
