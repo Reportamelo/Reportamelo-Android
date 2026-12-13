@@ -62,6 +62,7 @@ open class UserRepository() {
                 "CountryCode" to "SV",
                 "CityId" to "a67b90f9-1d76-4835-a994-03cd04f1d619",
                 Apis.CLIENT_TYPE_HEADER to Apis.CLIENT_TYPE_APP,
+                Apis.BUILD_TYPE_HEADER to Apis.buildType,
                 "User-Agent" to "Reportamelo/1.0"
             )
             val result = service.login(OAuthSignInPayload(token), localHeaders)
