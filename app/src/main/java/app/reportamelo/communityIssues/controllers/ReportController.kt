@@ -22,9 +22,6 @@ import app.reportamelo.repository.ReportRepository
 import app.reportamelo.repository.ShareRepository
 import app.reportamelo.repository.UserRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -262,23 +259,16 @@ class ReportController(
                 }
             } else {
                 try {
-                    coroutineScope {
-                        val deferredGroup1 = async {
-                            val result = submitGroupedAttachments(attachments, model)
-                            if (result != null) {
-                                model.setAttachmentId(result.data)
-                            }
-                            createReport(model)
-                        }
-
-                        val deferredGroup2 = async {
-                            createShareableLink(model)
-                            if (!isGuestUserProvider()) {
-                                runCatching { increaseCounterProvider() }
-                            }
-                        }
-
-                        awaitAll(deferredGroup1, deferredGroup2)
+                    // Order matters: attachments -> report -> share link -> counter.
+                    // The share link needs the report id returned by createReport.
+                    val result = submitGroupedAttachments(attachments, model)
+                    if (result != null) {
+                        model.setAttachmentId(result.data)
+                    }
+                    createReport(model)
+                    createShareableLink(model)
+                    if (!isGuestUserProvider()) {
+                        runCatching { increaseCounterProvider() }
                     }
 
                     model.removeAttachments()
