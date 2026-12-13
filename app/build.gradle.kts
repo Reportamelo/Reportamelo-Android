@@ -16,16 +16,35 @@ android {
         applicationId = "app.reportamelo.communityIssues"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
+        versionCode = 7
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // AdMob IDs per build type (Android counterpart of iOS Development/Production.xcconfig).
+    // Debug uses Google's official sample IDs so local runs never serve or click real ads:
+    // https://developers.google.com/admob/android/test-ads
     buildTypes {
+        debug {
+            manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-3940256099942544~3347511713"
+            buildConfigField("String", "ADMOB_SIGN_PETITION_AD_UNIT", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "ADMOB_VIEW_AD_TO_REPORT_A_PROBLEM", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "ADMOB_REPORT_VALIDATION_AD_UNIT", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "ADMOB_NATIVE_AD_UNIT", "\"ca-app-pub-3940256099942544/2247696110\"")
+        }
         release {
+            manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-5599493986064395~1529333265"
+            buildConfigField("String", "ADMOB_SIGN_PETITION_AD_UNIT", "\"ca-app-pub-5599493986064395/8181712386\"")
+            buildConfigField("String", "ADMOB_VIEW_AD_TO_REPORT_A_PROBLEM", "\"ca-app-pub-5599493986064395/5443868400\"")
+            buildConfigField("String", "ADMOB_REPORT_VALIDATION_AD_UNIT", "\"ca-app-pub-5599493986064395/7686888365\"")
+            buildConfigField("String", "ADMOB_NATIVE_AD_UNIT", "\"ca-app-pub-5599493986064395/7067620462\"")
             optimization {
                 enable = true
+            }
+            proguardFiles("proguard-rules.pro")
+            ndk {
+                debugSymbolLevel = "FULL"
             }
         }
     }
