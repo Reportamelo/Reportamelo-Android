@@ -53,10 +53,9 @@ class UserAndCitiesRepositoryTest {
         assertTrue(Apis.apiV1.endsWith("/v1"))
         assertEquals("Client-Type", Apis.CLIENT_TYPE_HEADER)
         assertEquals("Mobile-App", Apis.CLIENT_TYPE_ANDROID)
-        assertEquals(
-            "214707515100-p8u4l62dlv7120v4dmfogp7hjn74f2c8.apps.googleusercontent.com",
-            Apis.GOOGLE_WEB_CLIENT_ID
-        )
+        assertTrue(Apis.GOOGLE_WEB_CLIENT_ID.endsWith(".apps.googleusercontent.com"))
+        assertEquals("Build-Type", Apis.BUILD_TYPE_HEADER)
+        assertTrue(Apis.buildType in setOf("debug", "release"))
     }
 
     @Test
