@@ -13,10 +13,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Photos / Album Permissions (Android 13+ vs older) -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- No photo/storage permissions: the gallery uses the system Photo Picker
+         (PickMultipleVisualMedia / GetContent), which needs none. Google Play rejects
+         READ_MEDIA_IMAGES for apps that only attach photos occasionally. -->
 
     <!-- Location Permissions -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -59,10 +58,10 @@
             </intent-filter>
         </activity>
 
-        <!-- AdMob Application ID (Use test ID for development) -->
+        <!-- AdMob Application ID: set per build type in app/build.gradle.kts (debug = Google sample ID) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256094549412~3347511731"/>
+            android:value="${ADMOB_APP_ID}"/>
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${GOOGLE_MAPS_API_KEY}"/>
