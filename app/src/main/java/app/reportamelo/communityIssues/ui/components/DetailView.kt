@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +25,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +43,6 @@ import app.reportamelo.communityIssues.ui.screens.modals.EvidencesScreen
 import app.reportamelo.communityIssues.ui.screens.tabs.CitizenProfile
 import app.reportamelo.communityIssues.ui.screens.tabs.CommentsSectionView
 import app.reportamelo.communityIssues.ui.theme.CommunityIssueReporterTheme
-import app.reportamelo.communityIssues.ui.theme.toolbarButtonBackground
 import app.reportamelo.communityIssues.ui.theme.toolbarButtonBorder
 import app.reportamelo.communityIssues.ui.theme.toolbarButtonColor
 import app.reportamelo.models.MapExplorerReport
@@ -54,10 +51,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.BuildConfig
 import app.reportamelo.communityIssues.helpers.localized
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
 
-private const val DEFAULT_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256094549412/5224354917"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,25 +160,30 @@ fun DetailView(
                 verticalAlignment = Alignment.CenterVertically,
 
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .toolbarButtonBackground(),
+                Surface(
+                    shape = CircleShape,
+                    color = toolbarButtonColor(),
+//                    border = toolbarButtonBorder(),
+                    shadowElevation = 1.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.close),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
 
                 if (canShare || !state.isOwnProfile) {
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = toolbarButtonColor(),
-                        border = toolbarButtonBorder()
+//                        border = toolbarButtonBorder(),
+                        shadowElevation = 1.dp
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -416,8 +418,8 @@ fun DetailView(
                 }
                 coroutineScope.launch {
                     viewModel.setBoostLoading(true)
-                    val adUnitId = resolveRewardedAdUnitId(context)
-                    val loaded = AdMobManager.loadRewardedAd(context, adUnitId)
+                    // Debug builds get Google's sample unit, release the production one (app/build.gradle.kts)
+                    val loaded = AdMobManager.loadRewardedAd(context, BuildConfig.ADMOB_REPORT_VALIDATION_AD_UNIT)
                     if (loaded) {
                         AdMobManager.showRewardedAd(activity) {
                             viewModel.submitBoostVote(report.id)
@@ -510,18 +512,6 @@ fun DetailView(
     }
 }
 
-private fun resolveRewardedAdUnitId(context: Context): String {
-    return try {
-        val appInfo = context.packageManager.getApplicationInfo(
-            context.packageName,
-            PackageManager.GET_META_DATA
-        )
-        val configured = appInfo.metaData?.getString("ADMOB_REPORT_VALIDATION_AD_UNIT")
-        if (!configured.isNullOrBlank()) configured else DEFAULT_TEST_REWARDED_AD_UNIT_ID
-    } catch (_: Exception) {
-        DEFAULT_TEST_REWARDED_AD_UNIT_ID
-    }
-}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

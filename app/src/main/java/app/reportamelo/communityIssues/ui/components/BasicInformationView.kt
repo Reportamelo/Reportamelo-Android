@@ -18,6 +18,7 @@ import app.reportamelo.commons.IssueStatus
 import app.reportamelo.commons.IssueTypes
 import app.reportamelo.commons.Severity
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.ui.screens.subviews.titleRes
 import app.reportamelo.models.MapExplorerReport
 import app.reportamelo.communityIssues.ui.theme.Dimensions
 
@@ -26,13 +27,7 @@ fun BasicInformationView(
     modifier: Modifier = Modifier,
     report: MapExplorerReport
 ) {
-    val issueTypeLabel = when (IssueTypes.fromIdentifier(report.issueTypeId)) {
-        IssueTypes.ROAD -> stringResource(R.string.road)
-        IssueTypes.PUBLIC_SPACE -> stringResource(R.string.public_space)
-        IssueTypes.BUILDING -> stringResource(R.string.building)
-        IssueTypes.OTHER -> stringResource(R.string.other)
-        IssueTypes.ALL -> stringResource(R.string.all)
-    }
+    val issueTypeLabel = stringResource(IssueTypes.fromIdentifier(report.issueTypeId).titleRes)
 
     val severityLabel = when (Severity.fromIdentifier(report.severityId)) {
         Severity.LOW -> stringResource(R.string.low)

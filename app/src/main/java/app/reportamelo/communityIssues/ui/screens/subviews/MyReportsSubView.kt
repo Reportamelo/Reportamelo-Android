@@ -74,6 +74,14 @@ val IssueTypes.color: Color
         IssueTypes.PUBLIC_SPACE -> Color(0xFFFF3B30)
         IssueTypes.BUILDING -> Color(0xFFFF3B30)
         IssueTypes.OTHER -> Color(0xFFFF3B30)
+        // iOS uses .primary; this getter has no theme access, so a neutral system gray
+        IssueTypes.PUBLIC_SERVICE,
+        IssueTypes.HEALTH_AND_SANITATION,
+        IssueTypes.ENVIRONMENT,
+        IssueTypes.SECURITY,
+        IssueTypes.EDUCATION,
+        IssueTypes.URBAN_DEVELOPMENT,
+        IssueTypes.CONTRAVENTIONS -> Color(0xFF8E8E93)
     }
 
 val IssueTypes.iconName: String
@@ -82,7 +90,31 @@ val IssueTypes.iconName: String
         IssueTypes.ROAD -> "road.lanes"
         IssueTypes.PUBLIC_SPACE -> "tree"
         IssueTypes.BUILDING -> "building"
+        IssueTypes.PUBLIC_SERVICE -> "water.waves"
+        IssueTypes.HEALTH_AND_SANITATION -> "heart.text.clipboard"
+        IssueTypes.ENVIRONMENT -> "cloud.sun.rain.fill"
+        IssueTypes.SECURITY -> "person.2.shield"
+        IssueTypes.EDUCATION -> "pencil.line"
+        IssueTypes.URBAN_DEVELOPMENT -> "figure.and.child.holdinghands"
+        IssueTypes.CONTRAVENTIONS -> "person.line.dotted.person.fill"
         IssueTypes.OTHER -> "ellipsis"
+    }
+
+// Equivalent to iOS IssueTypes.title
+val IssueTypes.titleRes: Int
+    @StringRes get() = when (this) {
+        IssueTypes.ALL -> R.string.all
+        IssueTypes.ROAD -> R.string.road
+        IssueTypes.PUBLIC_SPACE -> R.string.public_space
+        IssueTypes.BUILDING -> R.string.building
+        IssueTypes.PUBLIC_SERVICE -> R.string.public_service
+        IssueTypes.HEALTH_AND_SANITATION -> R.string.health_and_sanitation
+        IssueTypes.ENVIRONMENT -> R.string.environment
+        IssueTypes.SECURITY -> R.string.security
+        IssueTypes.EDUCATION -> R.string.education
+        IssueTypes.URBAN_DEVELOPMENT -> R.string.urban_development
+        IssueTypes.CONTRAVENTIONS -> R.string.contraventions
+        IssueTypes.OTHER -> R.string.other
     }
 
 val Severity.color: Color

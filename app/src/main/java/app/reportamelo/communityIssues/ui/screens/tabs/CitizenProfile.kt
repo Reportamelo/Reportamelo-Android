@@ -80,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.reportamelo.commons.BlockReasons
 import app.reportamelo.commons.IssueStatus
 import app.reportamelo.commons.IssueTypes
+import app.reportamelo.communityIssues.ui.screens.subviews.titleRes
 import app.reportamelo.commons.Severity
 import app.reportamelo.commons.utils.resolveUrlString
 import app.reportamelo.communityIssues.R
@@ -534,13 +535,7 @@ private fun CitizenReportCard(
     modifier: Modifier = Modifier,
     report: Report
 ) {
-    val issueTypeText = when (report.issueType) {
-        IssueTypes.ROAD -> stringResource(R.string.road)
-        IssueTypes.PUBLIC_SPACE -> stringResource(R.string.public_space)
-        IssueTypes.BUILDING -> stringResource(R.string.building)
-        IssueTypes.OTHER -> stringResource(R.string.other)
-        IssueTypes.ALL -> stringResource(R.string.all)
-    }
+    val issueTypeText = stringResource(report.issueType.titleRes)
     val severityText = when (report.severity) {
         Severity.LOW -> stringResource(R.string.low)
         Severity.MEDIUM -> stringResource(R.string.medium)
