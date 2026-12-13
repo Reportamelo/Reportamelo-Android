@@ -45,6 +45,8 @@ jobs:
       - name: Build AAB firmado
         run: ./gradlew bundleRelease
         env:
+          VERSION_CODE: $((GITHUB_RUN_NUMBER + 1000))
+          VERSION_NAME: ${{ github.ref_name }}   # p. ej. v1.2.0
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
