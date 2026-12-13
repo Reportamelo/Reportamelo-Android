@@ -36,11 +36,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddRoad
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Diversity3
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.House
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NaturePeople
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -131,6 +139,9 @@ import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
+import app.reportamelo.communityIssues.ui.icons.Playground
+import app.reportamelo.communityIssues.ui.icons.Road
+import app.reportamelo.communityIssues.ui.icons.WaterEc
 
 // Max shadow blur (6dp) + max vertical offset (2dp) of ReportAnnotationView
 private val MarkerShadowMargin = 8.dp
@@ -884,10 +895,18 @@ private fun ReportAnnotationView(
 ) {
     val iconVector: ImageVector = remember(report.issueTypeId) {
         when (IssueTypes.fromIdentifier(report.issueTypeId)) {
-            IssueTypes.ROAD -> Icons.Default.AddRoad
-            IssueTypes.PUBLIC_SPACE -> Icons.Default.NaturePeople
-            IssueTypes.BUILDING -> Icons.Default.ReportProblem
-            else -> Icons.Default.Place
+            IssueTypes.ALL -> Icons.Default.MoreHoriz
+            IssueTypes.ROAD -> Road
+            IssueTypes.PUBLIC_SPACE -> Playground
+            IssueTypes.BUILDING -> Icons.Default.LocationCity
+            IssueTypes.PUBLIC_SERVICE -> WaterEc
+            IssueTypes.HEALTH_AND_SANITATION -> Icons.Default.HealthAndSafety
+            IssueTypes.ENVIRONMENT -> Icons.Default.Recycling
+            IssueTypes.SECURITY -> Icons.Default.Security
+            IssueTypes.EDUCATION -> Icons.Default.AddRoad
+            IssueTypes.URBAN_DEVELOPMENT -> Icons.Default.House
+            IssueTypes.CONTRAVENTIONS -> Icons.Default.Diversity3
+            IssueTypes.OTHER -> Icons.Default.MoreHoriz
         }
     }
 
