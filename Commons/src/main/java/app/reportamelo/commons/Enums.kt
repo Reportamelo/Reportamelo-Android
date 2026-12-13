@@ -19,7 +19,14 @@ enum class IssueTypes(val title: String, val identifier: Int) {
     ROAD("Road", 1),
     PUBLIC_SPACE("Public Space", 2),
     BUILDING("Building", 3),
-    OTHER("Other", 4);
+    PUBLIC_SERVICE("Public Service", 4),
+    HEALTH_AND_SANITATION("Health and Sanitation", 5),
+    ENVIRONMENT("Environment", 6),
+    SECURITY("Security", 7),
+    EDUCATION("Education", 8),
+    URBAN_DEVELOPMENT("Urban Development", 9),
+    CONTRAVENTIONS("Contraventions", 10),
+    OTHER("Other", 11);
 
     companion object {
         fun fromIdentifier(id: Int): IssueTypes = entries.find { it.identifier == id } ?: ALL
