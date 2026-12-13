@@ -43,6 +43,7 @@ import app.reportamelo.communityIssues.helpers.cardStyle
 import app.reportamelo.communityIssues.ui.components.wizard.ReportWizardContainer
 import app.reportamelo.communityIssues.ui.screens.modals.ReportLimitScreen
 import app.reportamelo.communityIssues.ui.screens.subviews.color
+import app.reportamelo.communityIssues.ui.screens.subviews.titleRes
 import app.reportamelo.communityIssues.ui.theme.Dimensions
 import app.reportamelo.repository.UserRepository
 import androidx.compose.ui.res.stringResource
@@ -172,7 +173,7 @@ fun CreateReportView(
                         )
                         IssueTypes.entries.forEach { issueType ->
                             DropdownMenuItem(
-                                text = { Text(issueType.title) },
+                                text = { Text(stringResource(issueType.titleRes)) },
                                 leadingIcon = {
                                     if (state.issueType == issueType) {
                                         Icon(
