@@ -1,0 +1,80 @@
+name: Close Testing Android
+on:
+  push:
+    branches: [qa]   # un merge a qa es un push a qa
+
+permissions:
+  contents: read
+
+# Si llegan dos merges seguidos, solo se sube el más reciente.
+concurrency:
+  group: close-testing-android
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    runs-on: blacksmith-4vcpu-ubuntu-2204   # antes: ubuntu-latest
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          fetch-depth: 0   # historial completo y tags, para calcular la versión
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - uses: android-actions/setup-android@v3
+
+      # Toma el último tag vMAJOR.MINOR.PATCH (el de producción) y le suma los commits de qa que aún
+      # no están en ese tag: v1.2.3 + 4 commits → versionName "1.2.3-qa.4", versionCode 1020304.
+      # Así cada build de QA queda por encima de la versión publicada y por debajo de la siguiente
+      # (v1.2.4 → 1020400), y Play nunca recibe un versionCode repetido ni menor.
+      - name: Calcular versión de QA
+        run: |
+          LATEST_TAG=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$LATEST_TAG" ]; then
+            echo "::error::No hay ningún tag vMAJOR.MINOR.PATCH. Publica primero una versión desde main (p. ej. v1.0.0)."; exit 1
+          fi
+          BASE="${LATEST_TAG#v}"
+          if ! [[ "$BASE" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::El último tag '$LATEST_TAG' no tiene el formato vMAJOR.MINOR.PATCH"; exit 1
+          fi
+          BUILD=$(git rev-list --count "$LATEST_TAG..HEAD")
+          if [ "$BUILD" -lt 1 ]; then
+            echo "::error::qa no tiene commits nuevos desde $LATEST_TAG; no hay nada que subir"; exit 1
+          fi
+          if [ "$BUILD" -gt 99 ]; then
+            echo "::error::qa lleva $BUILD commits desde $LATEST_TAG (máximo 99). Publica una versión nueva desde main."; exit 1
+          fi
+          CODE=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 10000 + BASH_REMATCH[3] * 100 + BUILD ))
+          echo "VERSION_NAME=$BASE-qa.$BUILD" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "versionName=$BASE-qa.$BUILD versionCode=$CODE"
+
+      - name: Restaurar archivos secretos
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          MAPS_API_KEY: ${{ secrets.REPORTAMELO_ANDROID_GOOGLE_MAPS_API_KEY }}
+        run: |
+          for name in KEYSTORE_B64 GOOGLE_SERVICES_JSON MAPS_API_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Falta el secret para $name"; exit 1; fi
+          done
+          echo "$KEYSTORE_B64" | base64 -d > app/release.jks
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          # The secrets-gradle-plugin reads GOOGLE_MAPS_API_KEY from local.properties (gitignored, absent in CI).
+          echo "GOOGLE_MAPS_API_KEY=$MAPS_API_KEY" >> local.properties
+
+      # VERSION_CODE y VERSION_NAME ya vienen de $GITHUB_ENV; no los redefinas aquí o los pisas.
+      - name: Build AAB firmado
+        run: ./gradlew bundleRelease
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
+          packageName: app.reportamelo.communityIssues
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
+          track: alpha                # prueba cerrada
+          status: completed
