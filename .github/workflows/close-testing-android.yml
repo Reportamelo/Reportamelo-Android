@@ -14,6 +14,7 @@ concurrency:
 jobs:
   qa:
     runs-on: blacksmith-4vcpu-ubuntu-2204   # antes: ubuntu-latest
+    environment: qa   # usa los secrets del environment "qa"; si falta alguno, cae a los del repo
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -56,7 +57,7 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          MAPS_API_KEY: ${{ secrets.REPORTAMELO_ANDROID_GOOGLE_MAPS_API_KEY }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           for name in KEYSTORE_B64 GOOGLE_SERVICES_JSON MAPS_API_KEY; do
             if [ -z "${!name}" ]; then echo "::error::Falta el secret para $name"; exit 1; fi
