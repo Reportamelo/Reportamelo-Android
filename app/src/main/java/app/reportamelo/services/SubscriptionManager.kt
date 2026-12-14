@@ -48,7 +48,11 @@ object SubscriptionManager : UpdatedCustomerInfoListener {
             return
         }
 
-        Purchases.logLevel = com.revenuecat.purchases.LogLevel.DEBUG
+        Purchases.logLevel = if (app.reportamelo.communityIssues.BuildConfig.DEBUG) {
+            com.revenuecat.purchases.LogLevel.DEBUG
+        } else {
+            com.revenuecat.purchases.LogLevel.WARN
+        }
         Purchases.configure(PurchasesConfiguration.Builder(context, apiKey).build())
         Purchases.sharedInstance.updatedCustomerInfoListener = this
     }
