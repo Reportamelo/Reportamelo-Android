@@ -20,7 +20,11 @@ jobs:
           fetch-depth: 0   # historial completo y tags, para calcular la versión
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17, cache: gradle }
+      # El paquete por defecto 'tools' ya no existe en el repositorio del SDK y sdkmanager falla.
+      # AGP descarga solo la plataforma y build-tools que pida compileSdk (las licencias ya quedan aceptadas).
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       # Toma el último tag vMAJOR.MINOR.PATCH (el de producción) y le suma los commits de qa que aún
       # no están en ese tag: v1.2.3 + 4 commits → versionName "1.2.3-qa.4", versionCode 1020304.
