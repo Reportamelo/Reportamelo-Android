@@ -8,14 +8,14 @@ object Apis {
     const val CLIENT_TYPE_ANDROID = "Mobile-App"
     const val CLIENT_TYPE_APP = "Mobile-App-Android"
 
-    /** Lets the Google sign-in lambda pick the audience that matches [GOOGLE_WEB_CLIENT_ID]. */
+    /** Tells the Google sign-in lambda which build type sent the token (informational; the audience is always [GOOGLE_WEB_CLIENT_ID]). */
     const val BUILD_TYPE_HEADER = "Build-Type"
 
     /** "debug" for local builds, "release" for Play Store builds. */
     val buildType: String
         get() = BuildConfig.BUILD_TYPE
 
-    /** Google Sign-In server (web) client ID; defined per build type in Commons/build.gradle.kts. */
+    /** Google Sign-In server client ID (Web application OAuth client); defined in Commons/build.gradle.kts. */
     val GOOGLE_WEB_CLIENT_ID: String
         get() = BuildConfig.GOOGLE_WEB_CLIENT_ID
 
