@@ -16,10 +16,19 @@ android {
         applicationId = "app.reportamelo.communityIssues"
         minSdk = 24
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.0"
+        versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
+        versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
     }
 
     // AdMob IDs per build type (Android counterpart of iOS Development/Production.xcconfig).
@@ -34,6 +43,9 @@ android {
             buildConfigField("String", "ADMOB_NATIVE_AD_UNIT", "\"ca-app-pub-3940256099942544/2247696110\"")
         }
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-5599493986064395~1529333265"
             buildConfigField("String", "ADMOB_SIGN_PETITION_AD_UNIT", "\"ca-app-pub-5599493986064395/8181712386\"")
             buildConfigField("String", "ADMOB_VIEW_AD_TO_REPORT_A_PROBLEM", "\"ca-app-pub-5599493986064395/5443868400\"")

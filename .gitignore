@@ -21,3 +21,6 @@ screenshots/
 credentials
 .claude/
 .agents/
+# Signing keystores (restored from secrets in CI)
+*.jks
+*.keystore
