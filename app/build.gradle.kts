@@ -79,6 +79,12 @@ kotlin {
     }
 }
 
+// Keys missing from local.properties (gitignored) fall back to the committed defaults file,
+// so builds without a given secret (local, closed testing) still resolve the manifest placeholders.
+secrets {
+    defaultPropertiesFileName = "local.defaults.properties"
+}
+
 /**
  * Copies the third-party license texts kept in `<root>/licenses` into the APK as
  * `assets/licenses/…`, read by the Licenses screen. The files stay in a single place at the repo
@@ -121,6 +127,7 @@ dependencies {
 
     //
     implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-messaging")
 
     implementation("androidx.navigation:navigation-compose:2.7.7")
 

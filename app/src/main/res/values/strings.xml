@@ -189,4 +189,6 @@
     <string name="education">Education</string>
     <string name="urban_development">Urban Development</string>
     <string name="contraventions">Contraventions</string>
+    <string name="push_channel_name">Notifications</string>
+    <string name="push_channel_description">Updates about your reports and your community</string>
 </resources>

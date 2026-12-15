@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.helpers.AppNotificationManager
 import app.reportamelo.communityIssues.helpers.localized
 import app.reportamelo.communityIssues.services.OtpLoginResult
 
@@ -361,6 +362,7 @@ class LandingViewModel(
         userRepository.setAvatar(data.profilePicture)
         setAvatar(data.profilePicture, data.settings.avatarCreatedFrom)
 
+        settings?.enablePushNotifications = data.settings.notifications.app
         settings?.enableEmailNotifications = data.settings.notifications.email
         settings?.enableWebNotifications = data.settings.notifications.web
         settings?.showMyProfile = data.settings.privacySettings.showMyProfile
@@ -373,6 +375,8 @@ class LandingViewModel(
         KeychainService.save(KeychainKey.LANDING_PAGE_COMPLETE, "completion:state:successfully")
         _isGuest.value = false
         _profile.value.refreshFromRepository()
+        // Logout deactivated this device (isActive: false): register it again for this account
+        AppNotificationManager.syncDeviceTokenWithBackend()
     }
 
     private fun setAvatar(url: String, createdFrom: AvatarCreatedFrom) {

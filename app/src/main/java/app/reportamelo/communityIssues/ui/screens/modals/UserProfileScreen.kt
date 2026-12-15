@@ -34,6 +34,8 @@ import app.reportamelo.communityIssues.datamodel.AuthViewModel
 import app.reportamelo.communityIssues.datamodel.ProfileDataModel
 import app.reportamelo.communityIssues.datamodel.Report
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
+import app.reportamelo.communityIssues.helpers.AppNotificationManager
+import app.reportamelo.communityIssues.helpers.ProfileRouter
 import app.reportamelo.communityIssues.ui.components.LinkType
 import app.reportamelo.communityIssues.ui.components.LinksView
 import app.reportamelo.communityIssues.ui.components.ProfileImage
@@ -92,13 +94,29 @@ fun UserProfileScreen(
     userAlias: String? = null,
     onNavigate: ((ProfileDestinations) -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
-    onLogout: (() -> Unit)? = null
+    onLogout: (() -> Unit)? = null,
+    /** Only the profile tab follows [ProfileRouter]; the map's bottom-sheet copy must not consume it. */
+    followsProfileRouter: Boolean = false
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
     var currentDestination by remember { mutableStateOf<ProfileDestinations?>(null) }
     var reportToModify by remember { mutableStateOf<Report?>(null) }
     var timelineReportId by remember { mutableStateOf<String?>(null) }
+
+    if (followsProfileRouter) {
+        val routerRequest by ProfileRouter.shared.request.collectAsState()
+        LaunchedEffect(routerRequest) {
+            val request = routerRequest ?: return@LaunchedEffect
+            // iOS popToRoot(): close whatever was stacked on top of the profile
+            reportToModify = null
+            timelineReportId = null
+            val destination = request.destination
+            // Guests can't open the profile cells (disableCellButton), so they stay on the root
+            currentDestination = destination?.takeUnless { userRepository.isGuestUser() }
+            ProfileRouter.shared.consume()
+        }
+    }
 
     val profileDataModel by landingViewModel.profile.collectAsState()
     val landingIsGuest by landingViewModel.isGuest.collectAsState()
@@ -390,6 +408,8 @@ fun UserProfileScreen(
                                 coroutineScope.launch {
                                     isLoading = true
                                     try {
+                                        // Needs the session, so before closing it (best effort)
+                                        AppNotificationManager.deactivateDeviceToken()
                                         userRepository.logout()
                                     } catch (_: Exception) {
                                         // Ephemeral guest sessions (30m) or offline states still log out locally

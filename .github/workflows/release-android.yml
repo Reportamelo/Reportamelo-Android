@@ -42,14 +42,16 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
         run: |
-          for name in KEYSTORE_B64 GOOGLE_SERVICES_JSON MAPS_API_KEY; do
+          for name in KEYSTORE_B64 GOOGLE_SERVICES_JSON MAPS_API_KEY REVENUECAT_API_KEY; do
             if [ -z "${!name}" ]; then echo "::error::Falta el secret para $name"; exit 1; fi
           done
           echo "$KEYSTORE_B64" | base64 -d > app/release.jks
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           # The secrets-gradle-plugin reads GOOGLE_MAPS_API_KEY from local.properties (gitignored, absent in CI).
           echo "GOOGLE_MAPS_API_KEY=$MAPS_API_KEY" >> local.properties
+          echo "REVENUECAT_API_KEY=$REVENUECAT_API_KEY" >> local.properties
 
       # VERSION_CODE y VERSION_NAME ya vienen de $GITHUB_ENV; no los redefinas aquí o los pisas.
       - name: Build AAB firmado

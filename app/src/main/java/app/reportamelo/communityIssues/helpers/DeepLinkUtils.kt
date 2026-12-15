@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.ui.screens.TabDestination
+import app.reportamelo.communityIssues.ui.screens.modals.ProfileDestinations
 
 data class ProfileLink(val profileId: String)
 
@@ -123,7 +125,14 @@ class DeepLinkRouter internal constructor(
         val shared = DeepLinkRouter()
     }
 
+    /** Destinations a push notification tap can open. */
+    sealed interface PushRoute {
+        data class Report(val reportId: String) : PushRoute
+        data object MyReports : PushRoute
+    }
+
     var pendingDeepLink: DeepLink? = null
+    var pendingPushRoute: PushRoute? = null
     var activeReportID: String? = null
     var activeTab = MutableStateFlow(0)
     var isPresented = MutableStateFlow(false)
@@ -147,10 +156,56 @@ class DeepLinkRouter internal constructor(
         }
     }
 
+    /** Opens a report by id (e.g. from a push notification tap) on the map tab. */
+    fun openReport(reportId: String) {
+        handlePushRoute(PushRoute.Report(reportId))
+    }
+
+    /**
+     * Push with `route: "reports"` (e.g. "Tu reporte fue resuelto."). Same as iOS:
+     * `activeTab = 4; ProfileRouter.shared.popToRoot(); ProfileRouter.shared.goTo(.reports)`.
+     */
+    fun openMyReports() {
+        handlePushRoute(PushRoute.MyReports)
+    }
+
+    private fun handlePushRoute(pushRoute: PushRoute) {
+        if (isReadyToRoute) {
+            route(pushRoute)
+        } else {
+            // The notification is newer than any link left pending: it wins
+            pendingDeepLink = null
+            pendingPushRoute = pushRoute
+        }
+    }
+
     fun processPendingDeepLink() {
+        pendingPushRoute?.let { pushRoute ->
+            pendingPushRoute = null
+            pendingDeepLink = null
+            route(pushRoute)
+            return
+        }
         val deepLink = pendingDeepLink ?: return
         pendingDeepLink = null
         route(deepLink)
+    }
+
+    private fun route(pushRoute: PushRoute) {
+        when (pushRoute) {
+            is PushRoute.Report -> routeToReport(pushRoute.reportId)
+            PushRoute.MyReports -> {
+                activeTab.value = TabDestination.PROFILE.activeTabIndex
+                ProfileRouter.shared.popToRoot()
+                ProfileRouter.shared.goTo(ProfileDestinations.REPORTS)
+            }
+        }
+    }
+
+    private fun routeToReport(reportId: String) {
+        activeTab.value = 1
+        activeReportID = reportId
+        retrieveAndPresentReportDetails(reportId)
     }
 
     fun dismissAlert() {
@@ -159,11 +214,7 @@ class DeepLinkRouter internal constructor(
 
     private fun route(deepLink: DeepLink) {
         when (deepLink.type) {
-            DeepLinkHandlerType.REPORT -> {
-                activeTab.value = 1
-                activeReportID = deepLink.reportId
-                activeReportID?.let { retrieveAndPresentReportDetails(it) }
-            }
+            DeepLinkHandlerType.REPORT -> routeToReport(deepLink.reportId)
             else -> {}
         }
     }

@@ -383,13 +383,21 @@ class EssentialInformationViewModelTest {
         assertEquals(null, sentDeviceToken)
         assertFalse(viewModel.isDeviceTokenUpdated.value)
 
-        // When a valid device identifier/token is present, it is sent
+        // A device identifier is not an FCM token: it is never used as deviceToken
         KeychainService.save(KeychainKey.DEVICE_ID, "0fff3cfb8d4ad5f8")
         viewModel.onPushPermissionResult(granted = true)
         advanceUntilIdle()
 
-        assertEquals("0fff3cfb8d4ad5f8", AppNotificationManager.deviceToken)
-        assertEquals("0fff3cfb8d4ad5f8", sentDeviceToken)
+        assertEquals("", AppNotificationManager.deviceToken)
+        assertEquals(null, sentDeviceToken)
+        assertFalse(viewModel.isDeviceTokenUpdated.value)
+
+        // Once FCM delivers the token, that is what gets sent
+        AppNotificationManager.updateDeviceToken("fcm-device-token-123")
+        viewModel.onPushPermissionResult(granted = true)
+        advanceUntilIdle()
+
+        assertEquals("fcm-device-token-123", sentDeviceToken)
         assertTrue(viewModel.isDeviceTokenUpdated.value)
     }
 }

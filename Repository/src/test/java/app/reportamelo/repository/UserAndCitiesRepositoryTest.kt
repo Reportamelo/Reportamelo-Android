@@ -378,10 +378,20 @@ class UserAndCitiesRepositoryTest {
         assertEquals(SuccessfulResult.DONE, result)
         assertEquals("0fff3cfb8d4ad5f8", capturedPayload?.deviceToken)
         assertEquals(app.reportamelo.commons.DeviceType.ANDROID, capturedPayload?.platform)
+        assertEquals(true, capturedPayload?.isActive)
 
-        // If an invalid state string is passed, it is sanitized and never sent as "completion:state:successfully"
-        repo.sendDevice("completion:state:successfully")
-        assertFalse(capturedPayload?.deviceToken?.contains("completion:state") == true)
+        // Logout unregisters the device: same token, isActive = false
+        repo.sendDevice("0fff3cfb8d4ad5f8", isActive = false)
+        assertEquals("0fff3cfb8d4ad5f8", capturedPayload?.deviceToken)
+        assertEquals(false, capturedPayload?.isActive)
+
+        // Invalid tokens are rejected and never sent (no fallback to the device identifier)
+        capturedPayload = null
+        for (invalid in listOf("completion:state:successfully", "session:state:valid", " ")) {
+            val error = runCatching { repo.sendDevice(invalid) }.exceptionOrNull()
+            assertTrue(error is app.reportamelo.commons.CommonIntercommunicationErrors.GenericError)
+        }
+        assertNull(capturedPayload)
     }
 
     @Test

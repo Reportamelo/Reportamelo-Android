@@ -1,6 +1,7 @@
 package app.reportamelo.communityIssues.helpers
 
 import app.reportamelo.commons.CommonIntercommunicationErrors
+import app.reportamelo.communityIssues.ui.screens.modals.ProfileDestinations
 import app.reportamelo.models.MapExplorerReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -175,6 +176,80 @@ class DeepLinkRouterTest {
         assertTrue(requested.isEmpty())
         assertFalse(router.isPresented.value)
         assertEquals(0, router.activeTab.value)
+    }
+
+    // endregion
+
+    // region Push notification routes
+
+    @Test
+    fun `route reports push opens My Reports on the profile tab like iOS`() = runTest {
+        ProfileRouter.shared.consume()
+        val router = router { loadedReport }
+        router.isReadyToRoute = true
+
+        router.openMyReports()
+
+        assertEquals(4, router.activeTab.value)
+        assertEquals(ProfileRouter.Request(ProfileDestinations.REPORTS), ProfileRouter.shared.request.value)
+        ProfileRouter.shared.consume()
+    }
+
+    @Test
+    fun `handleNotificationTap maps the backend payload route reports to My Reports`() {
+        val shared = DeepLinkRouter.shared
+        val wasReady = shared.isReadyToRoute
+        shared.isReadyToRoute = false
+        try {
+            // Payload of FCMMessage{Title, Body, Data: {"route": "reports"}} in the Go service
+            AppNotificationManager.handleNotificationTap(mapOf("route" to "reports"))
+
+            assertEquals(DeepLinkRouter.PushRoute.MyReports, shared.pendingPushRoute)
+        } finally {
+            shared.pendingPushRoute = null
+            shared.isReadyToRoute = wasReady
+        }
+    }
+
+    @Test
+    fun `route reports push on a cold start waits for the tabs and wins over a pending link`() = runTest {
+        ProfileRouter.shared.consume()
+        val requested = mutableListOf<String>()
+        val router = router { id -> requested += id; loadedReport }
+
+        router.handleDeepLink(deepLinkHandler(reportSegments)!!)
+        router.openMyReports()
+
+        assertEquals(0, router.activeTab.value)
+        assertNull(ProfileRouter.shared.request.value)
+
+        router.isReadyToRoute = true
+        router.processPendingDeepLink()
+        advanceUntilIdle()
+
+        assertEquals(4, router.activeTab.value)
+        assertEquals(
+            ProfileDestinations.REPORTS,
+            ProfileRouter.shared.request.value?.destination
+        )
+        assertNull(router.pendingDeepLink)
+        assertNull(router.pendingPushRoute)
+        assertTrue(requested.isEmpty())
+        ProfileRouter.shared.consume()
+    }
+
+    @Test
+    fun `reportId push opens that report on the map tab`() = runTest {
+        val requested = mutableListOf<String>()
+        val router = router { id -> requested += id; loadedReport }
+        router.isReadyToRoute = true
+
+        router.openReport(expectedReportId)
+        advanceUntilIdle()
+
+        assertEquals(1, router.activeTab.value)
+        assertEquals(listOf(expectedReportId), requested)
+        assertEquals(loadedReport, router.report.value)
     }
 
     // endregion

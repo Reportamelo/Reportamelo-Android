@@ -189,4 +189,6 @@
     <string name="education">Educación</string>
     <string name="urban_development">Desarrollo urbano</string>
     <string name="contraventions">Contravenciones</string>
+    <string name="push_channel_name">Notificaciones</string>
+    <string name="push_channel_description">Novedades sobre tus reportes y tu comunidad</string>
 </resources>
