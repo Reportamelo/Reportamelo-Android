@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.reportamelo.commons.AppPreferences
 import app.reportamelo.commons.CommonIntercommunicationErrors
-import app.reportamelo.commons.DeviceService
 import app.reportamelo.communityIssues.datamodel.SettingsStore
 import app.reportamelo.communityIssues.helpers.AppLanguageManager
 import app.reportamelo.communityIssues.helpers.AppNotificationManager
@@ -162,18 +161,9 @@ class SettingsSubViewModel(
         viewModelScope.launch {
             try {
                 val manager = notificationManager ?: AppNotificationManager
-                var token = manager.deviceToken.takeIf { AppNotificationManager.isValidDeviceToken(it) }.orEmpty()
-                if (token.isEmpty()) {
-                    val fallbackDeviceId = AppPreferences.appContext?.let { context ->
-                        runCatching { DeviceService(context).getDeviceId() }.getOrNull()
-                    }?.takeIf { AppNotificationManager.isValidDeviceToken(it) }
-                    if (fallbackDeviceId != null) {
-                        manager.updateDeviceToken(fallbackDeviceId)
-                        token = fallbackDeviceId
-                    } else {
-                        manager.updateDeviceToken("")
-                    }
-                }
+                // Only the FCM token: until it arrives there is nothing to register (the screen
+                // calls this again when deviceTokenFlow changes)
+                val token = manager.deviceToken.takeIf { AppNotificationManager.isValidDeviceToken(it) }.orEmpty()
                 if (token.isEmpty()) return@launch
 
                 sendDeviceProvider(token)

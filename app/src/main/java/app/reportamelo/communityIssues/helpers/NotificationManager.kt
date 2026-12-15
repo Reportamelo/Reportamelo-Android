@@ -55,10 +55,21 @@ object AppNotificationManager {
         return true
     }
 
+    /**
+     * True for the device identifier (ANDROID_ID) that versions without FCM stored and sent as
+     * the push token. It is not an FCM token, so it must never be registered again.
+     */
+    private fun isDeviceIdentifier(token: String): Boolean {
+        val deviceId = AppPreferences.appContext?.let { context ->
+            runCatching { DeviceService(context).getDeviceId() }.getOrNull()
+        }
+        return token == deviceId || token == LegacyKeychain.getToken(KeychainToken.DEVICE_ID)
+    }
+
     private fun readInitialDeviceToken(): String {
         val raw = AppPreferences.getString(PREF_DEVICE_TOKEN)
-        return if (isValidDeviceToken(raw)) {
-            raw!!
+        return if (isValidDeviceToken(raw) && !isDeviceIdentifier(raw!!)) {
+            raw
         } else {
             if (!raw.isNullOrEmpty()) {
                 AppPreferences.remove(PREF_DEVICE_TOKEN)
@@ -161,28 +172,29 @@ object AppNotificationManager {
                     runCatching { Log.w(TAG, "Unable to fetch FCM token", error) }
                 }
         }.onFailure { error ->
-            // FirebaseApp not initialised (e.g. JVM unit tests): keep the stored/fallback token.
+            // FirebaseApp not initialised (e.g. JVM unit tests): keep the stored token, if any.
             runCatching { Log.w(TAG, "FirebaseMessaging unavailable", error) }
         }
+        // No fallback to the device identifier: the backend can only push to an FCM token, so
+        // until FCM answers there is simply no token to register.
+        val legacyDeviceId = LegacyKeychain.getToken(KeychainToken.DEVICE_ID)
+        if (legacyDeviceId != null && !isValidDeviceToken(legacyDeviceId)) {
+            LegacyKeychain.deleteToken(KeychainToken.DEVICE_ID)
+        }
+    }
 
-        // Fallback to saved token or device identifier if FCM token is not yet populated
-        if (!isValidDeviceToken(deviceToken)) {
-            deviceToken = ""
-        }
-        if (deviceToken.isEmpty()) {
-            val legacyDeviceId = LegacyKeychain.getToken(KeychainToken.DEVICE_ID)
-            if (legacyDeviceId != null && !isValidDeviceToken(legacyDeviceId)) {
-                LegacyKeychain.deleteToken(KeychainToken.DEVICE_ID)
-            }
-            val savedOrDeviceId = AppPreferences.getString(PREF_DEVICE_TOKEN)?.takeIf { isValidDeviceToken(it) }
-                ?: legacyDeviceId?.takeIf { isValidDeviceToken(it) }
-                ?: AppPreferences.appContext?.let { ctx ->
-                    runCatching { DeviceService(ctx).getDeviceId() }.getOrNull()
-                }?.takeIf { isValidDeviceToken(it) }
-            if (!savedOrDeviceId.isNullOrEmpty()) {
-                updateDeviceToken(savedOrDeviceId)
-            }
-        }
+    /**
+     * Tells the backend to stop pushing to this device for the current account
+     * (`isActive: false`). Called on logout *before* the session is closed, since the request
+     * needs it. Best effort: logout must go on even if this fails (offline, expired session).
+     */
+    suspend fun deactivateDeviceToken() {
+        val token = deviceToken
+        if (!isValidDeviceToken(token)) return
+        val repository = UserRepository.shared
+        if (!repository.isSessionValid()) return
+        runCatching { repository.sendDevice(token, isActive = false) }
+            .onFailure { error -> runCatching { Log.w(TAG, "Unable to deactivate device token", error) } }
     }
 
     /**

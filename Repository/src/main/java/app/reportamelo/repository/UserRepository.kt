@@ -378,20 +378,27 @@ open class UserRepository() {
         }
     }
 
-    suspend fun sendDevice(token: String): SuccessfulResult {
+    /**
+     * `PATCH /v1/user/device/token`. [token] must be the FCM registration token: it is never
+     * replaced by the device identifier, which the backend can't push to. [isActive] `false`
+     * unregisters this device from the account (logout).
+     */
+    suspend fun sendDevice(token: String, isActive: Boolean = true): SuccessfulResult {
+        val isValidToken = token.isNotBlank() &&
+            !token.contains("completion:state", ignoreCase = true) &&
+            !token.contains("session:state", ignoreCase = true)
+        if (!isValidToken) {
+            throw CommonIntercommunicationErrors.GenericError("Invalid device token")
+        }
         try {
             val deviceId = AppPreferences.appContext?.let {
                 runCatching { DeviceService(it).getDeviceId() }.getOrNull()
             } ?: ""
-            val resolvedToken = token.takeIf {
-                it.isNotBlank() &&
-                    !it.contains("completion:state", ignoreCase = true) &&
-                    !it.contains("session:state", ignoreCase = true)
-            } ?: deviceId
             val deviceToken = DeviceTokenRequest(
-                deviceToken = resolvedToken,
+                deviceToken = token,
                 deviceId = deviceId,
-                platform = DeviceType.ANDROID
+                platform = DeviceType.ANDROID,
+                isActive = isActive
             )
 
             val result = service.send(deviceToken, headers)

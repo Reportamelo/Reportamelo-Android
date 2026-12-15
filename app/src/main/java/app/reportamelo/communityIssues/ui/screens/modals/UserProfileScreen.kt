@@ -34,6 +34,7 @@ import app.reportamelo.communityIssues.datamodel.AuthViewModel
 import app.reportamelo.communityIssues.datamodel.ProfileDataModel
 import app.reportamelo.communityIssues.datamodel.Report
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
+import app.reportamelo.communityIssues.helpers.AppNotificationManager
 import app.reportamelo.communityIssues.helpers.ProfileRouter
 import app.reportamelo.communityIssues.ui.components.LinkType
 import app.reportamelo.communityIssues.ui.components.LinksView
@@ -407,6 +408,8 @@ fun UserProfileScreen(
                                 coroutineScope.launch {
                                     isLoading = true
                                     try {
+                                        // Needs the session, so before closing it (best effort)
+                                        AppNotificationManager.deactivateDeviceToken()
                                         userRepository.logout()
                                     } catch (_: Exception) {
                                         // Ephemeral guest sessions (30m) or offline states still log out locally
