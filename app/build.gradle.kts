@@ -1,3 +1,5 @@
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -83,6 +85,28 @@ kotlin {
 // so builds without a given secret (local, closed testing) still resolve the manifest placeholders.
 secrets {
     defaultPropertiesFileName = "local.defaults.properties"
+}
+
+/**
+ * secrets-gradle-plugin 2.0.1 writes an empty value unquoted, as `String REVENUECAT_API_KEY = ;`,
+ * which breaks compileJava for every build without the key (local debug builds, close-testing CI).
+ * The key is optional by design (empty => SubscriptionManager skips RevenueCat), so the BuildConfig
+ * field is rebuilt from the same value the plugin puts in the manifest, quoted: empty => `""`.
+ * Runs after the plugin's own onVariants (it is applied first), so this put wins.
+ */
+val optionalSecretKeys = listOf("REVENUECAT_API_KEY")
+
+androidComponents {
+    onVariants { variant ->
+        optionalSecretKeys.forEach { key ->
+            variant.buildConfigFields?.put(
+                key,
+                variant.manifestPlaceholders.getting(key).map { value ->
+                    BuildConfigField("String", "\"$value\"", null)
+                }
+            )
+        }
+    }
 }
 
 /**
