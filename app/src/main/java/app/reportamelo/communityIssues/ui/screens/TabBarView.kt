@@ -51,7 +51,9 @@ fun TabBarView(
     val isGuestSession = isGuest || UserRepository.shared.isGuestUser()
     val activeTab by DeepLinkRouter.shared.activeTab.collectAsState()
 
-    LaunchedEffect(activeTab) {
+    // Also keyed on the NavHost being ready: a tab requested before it (push tap on a cold start)
+    // is applied as soon as there is a current route instead of being dropped.
+    LaunchedEffect(activeTab, currentRoute != null) {
         if (!isPreview) {
             // 0 (the re-trigger SettingsSubView writes) and any unmapped index do not navigate
             val target = TabDestination.fromActiveTab(activeTab)
@@ -163,7 +165,8 @@ fun TabBarView(
                     composable(TabDestination.INSIGHTS.route) { InsightsView() }
                     composable(TabDestination.PROFILE.route) {
                         UserProfileScreen(
-                            landingViewModel = landingViewModel
+                            landingViewModel = landingViewModel,
+                            followsProfileRouter = true
                         )
                     }
                     composable(TabDestination.ADD.route) { CreateReportView() }

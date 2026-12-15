@@ -31,14 +31,16 @@ class MainActivity : ComponentActivity() {
         KeychainService.init(applicationContext)
         SubscriptionManager.init(applicationContext)
         SettingsStore.shared.applyTelemetrySetting()
+        AppNotificationManager.createNotificationChannel(applicationContext)
         AppNotificationManager.checkAuthorizationStatus(applicationContext)
         enableEdgeToEdge()
-        // Cold start from an App Link: the router keeps it pending until TabBarView is ready.
-        // Skipped on recreation (rotation) so the same link isn't routed twice.
+        // Cold start from an App Link or a push notification tap: the router keeps it pending
+        // until TabBarView is ready. Skipped on recreation (rotation) so it isn't routed twice.
         if (savedInstanceState == null) {
             intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.let { uri ->
                 DeepLinkRouter.shared.handleIncomingURL(uri)
             }
+            AppNotificationManager.notificationData(intent)?.let(AppNotificationManager::handleNotificationTap)
         }
         setContent {
             val networkMonitor = remember { NetworkMonitor(applicationContext) }
@@ -57,6 +59,9 @@ class MainActivity : ComponentActivity() {
                                 // GIDSignIn equivalent or DeepLinkRouter
                                 DeepLinkRouter.shared.handleIncomingURL(uri)
                             }
+                            // Push notification tapped while the activity was already running
+                            AppNotificationManager.notificationData(intent)
+                                ?.let(AppNotificationManager::handleNotificationTap)
                         }
                         addOnNewIntentListener(listener)
                         onDispose { removeOnNewIntentListener(listener) }

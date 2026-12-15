@@ -3,23 +3,50 @@ package app.reportamelo.communityIssues.helpers
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.reportamelo.commons.AppPreferences
 import app.reportamelo.commons.DeviceService
 import app.reportamelo.commons.KeychainToken
 import app.reportamelo.commons.LegacyKeychain
+import app.reportamelo.communityIssues.R
+import app.reportamelo.communityIssues.datamodel.SettingsStore
+import app.reportamelo.repository.UserRepository
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object AppNotificationManager {
     private const val TAG = "AppNotificationManager"
     private const val PREF_DEVICE_TOKEN = "push_device_token"
+
+    /** Must match `com.google.firebase.messaging.default_notification_channel_id` in the manifest. */
+    const val CHANNEL_ID = "reportamelo_default"
+    const val EXTRA_FROM_PUSH = "app.reportamelo.extra.FROM_PUSH"
+
+    // Payload keys sent by the backend in the FCM `data` block.
+    const val KEY_TITLE = "title"
+    const val KEY_BODY = "body"
+    const val KEY_URL = "url"
+    const val KEY_REPORT_ID = "reportId"
+    const val KEY_ROUTE = "route"
+
+    /** `route` value the backend sends for report follow-ups (FCMMessage.Data in the Go service). */
+    const val ROUTE_REPORTS = "reports"
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun isValidDeviceToken(token: String?): Boolean {
         if (token.isNullOrBlank()) return false
@@ -122,26 +149,20 @@ object AppNotificationManager {
 
     fun registerForRemoteNotifications() {
         runCatching { Log.d(TAG, "Ready to fetch FCM Token") }
-        // Attempt to retrieve FCM token if FirebaseMessaging is available at runtime
         runCatching {
-            val messagingClass = Class.forName("com.google.firebase.messaging.FirebaseMessaging")
-            val instance = messagingClass.getMethod("getInstance").invoke(null)
-            val task = messagingClass.getMethod("getToken").invoke(instance)
-            val taskClass = Class.forName("com.google.android.gms.tasks.Task")
-            val onSuccessListenerClass = Class.forName("com.google.android.gms.tasks.OnSuccessListener")
-            val proxy = java.lang.reflect.Proxy.newProxyInstance(
-                onSuccessListenerClass.classLoader,
-                arrayOf(onSuccessListenerClass)
-            ) { _, method, args ->
-                if (method.name == "onSuccess" && !args.isNullOrEmpty()) {
-                    val fcmToken = args[0] as? String
-                    if (!fcmToken.isNullOrEmpty()) {
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { fcmToken ->
+                    if (!fcmToken.isNullOrEmpty() && fcmToken != deviceToken) {
                         updateDeviceToken(fcmToken)
+                        syncDeviceTokenWithBackend()
                     }
                 }
-                null
-            }
-            taskClass.getMethod("addOnSuccessListener", onSuccessListenerClass).invoke(task, proxy)
+                .addOnFailureListener { error ->
+                    runCatching { Log.w(TAG, "Unable to fetch FCM token", error) }
+                }
+        }.onFailure { error ->
+            // FirebaseApp not initialised (e.g. JVM unit tests): keep the stored/fallback token.
+            runCatching { Log.w(TAG, "FirebaseMessaging unavailable", error) }
         }
 
         // Fallback to saved token or device identifier if FCM token is not yet populated
@@ -164,12 +185,61 @@ object AppNotificationManager {
         }
     }
 
-    fun handleNotificationTap(context: Context, data: Map<String, String>) {
+    /**
+     * Re-registers the current FCM token with the backend (`PATCH /v1/user/device/token`) when the
+     * token changes outside the onboarding/settings screens (FCM rotation, first fetch after launch).
+     * Only for a valid session that has push notifications enabled, same as those screens.
+     */
+    fun syncDeviceTokenWithBackend() {
+        val token = deviceToken
+        if (!isValidDeviceToken(token)) return
+        if (!SettingsStore.shared.enablePushNotifications) return
+        val repository = UserRepository.shared
+        if (!repository.isSessionValid()) return
+
+        syncScope.launch {
+            runCatching { repository.sendDevice(token) }
+                .onFailure { error -> runCatching { Log.w(TAG, "Unable to register device token", error) } }
+        }
+    }
+
+    fun createNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannelCompat.Builder(
+            CHANNEL_ID,
+            NotificationManagerCompat.IMPORTANCE_HIGH
+        )
+            .setName(context.getString(R.string.push_channel_name))
+            .setDescription(context.getString(R.string.push_channel_description))
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannel(channel)
+    }
+
+    /**
+     * Extracts the push payload from the intent that opened [MainActivity]: either the one built by
+     * PushNotificationService (foreground) or the one the system builds for a notification
+     * message tapped while the app was in background (data keys arrive as extras plus `google.*`).
+     */
+    fun notificationData(intent: Intent?): Map<String, String>? {
+        val extras = intent?.extras ?: return null
+        val fromPush = extras.getBoolean(EXTRA_FROM_PUSH, false) ||
+            extras.containsKey("google.message_id")
+        if (!fromPush) return null
+        return extras.keySet()
+            .filterNot { it == EXTRA_FROM_PUSH || it.startsWith("google.") || it.startsWith("gcm.") }
+            .mapNotNull { key -> extras.getString(key)?.let { key to it } }
+            .toMap()
+    }
+
+    fun handleNotificationTap(data: Map<String, String>) {
         runCatching { Log.d(TAG, "User tapped notification with data: $data") }
 
-        val route = data["route"]
-        if (route == "reports") {
-            DeepLinkRouter.shared.activeTab.value = 4
+        val link = data[KEY_URL]
+        val reportId = data[KEY_REPORT_ID]
+        when {
+            !link.isNullOrBlank() -> DeepLinkRouter.shared.handleIncomingURL(Uri.parse(link))
+            !reportId.isNullOrBlank() -> DeepLinkRouter.shared.openReport(reportId)
+            data[KEY_ROUTE] == ROUTE_REPORTS -> DeepLinkRouter.shared.openMyReports()
         }
     }
 }

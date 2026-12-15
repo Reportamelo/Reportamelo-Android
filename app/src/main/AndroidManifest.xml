@@ -71,6 +71,22 @@
             android:name="REVENUECAT_API_KEY"
             android:value="${REVENUECAT_API_KEY}"/>
 
+        <!-- Push notifications (FCM). Receives the backend pushes and token rotations. -->
+        <service
+            android:name=".services.PushNotificationService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Used by the system for notification messages received while the app is in background -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="reportamelo_default" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+
     </application>
 
 </manifest>
