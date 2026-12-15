@@ -178,24 +178,26 @@ class SettingsSubViewModel(
         }
     }
 
-    fun deleteAccount(
-        onDeleted: () -> Unit = {},
-        onFailed: () -> Unit = {}
-    ) {
+    /**
+     * Mirrors iOS `deleteAccount()` + the alert's `appState.logout()` / `landingController.logout()`:
+     * whatever the server answers, [onFinished] runs afterwards so the session is closed and the
+     * user goes back to the login screen. An error response does not mean the account survived
+     * (the backend may delete it and still answer with an unexpected code), and keeping the user
+     * signed in to a deleted account leaves the app in a broken state.
+     */
+    fun deleteAccount(onFinished: () -> Unit = {}) {
         viewModelScope.launch {
             _isDeletingAccount.value = true
             try {
                 deleteAccountProvider()
-                onDeleted()
             } catch (e: CommonIntercommunicationErrors.NetworkError) {
                 _showNetworkError.value = true
-                onFailed()
             } catch (e: Exception) {
                 println("Failed to delete account: ${e.message}")
-                onFailed()
             } finally {
                 _isDeletingAccount.value = false
             }
+            onFinished()
         }
     }
 

@@ -199,7 +199,6 @@
     <string name="if_you_have_doubts_about_how_we_use_your_data_please_review_our_privacy_policy_https_reportamelo_app_legal_privacy">If you have doubts about how we use your data, please review our [Privacy Policy](https://reportamelo.app/legal/privacy).</string>
     <string name="if_you_have_doubts_please_review_our_end_user_license_agreement_https_reportamelo_app_legal_eula">If you have doubts, please review our [End User License Agreement](https://reportamelo.app/legal/eula).</string>
     <string name="if_you_have_doubts_please_review_our_policies_https_reportamelo_app_legal_policies">If you have doubts, please review our [Policies](https://reportamelo.app/legal/policies).</string>
-    <string name="if_your_are_using_login_with_apple_you_have_to_revoke_the_access_to_your_account_from_apple_to_delete_your_access_to_this_app">If your are using Login with Apple you have to revoke the access to your account from Apple to delete your access to this app.</string>
     <string name="image">Image</string>
     <string name="impersonation_or_fake_account">Impersonation or fake account</string>
     <string name="in_progress">In Progress</string>

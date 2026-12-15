@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.controllers
 
+import app.reportamelo.commons.CommonIntercommunicationErrors
 import app.reportamelo.commons.AppPreferences
 import app.reportamelo.commons.AuthMethod
 import app.reportamelo.commons.CountryCode
@@ -597,12 +598,12 @@ class AuthAndOnboardingViewModelsTest {
 
         viewModel.dismissDeleteAlert()
         assertFalse(viewModel.showDeleteAlert.value)
-        var onDeletedCalled = false
-        viewModel.deleteAccount(onDeleted = { onDeletedCalled = true })
+        var onFinishedCalled = false
+        viewModel.deleteAccount(onFinished = { onFinishedCalled = true })
         testScheduler.advanceUntilIdle()
 
         assertTrue(accountDeleted)
-        assertTrue(onDeletedCalled)
+        assertTrue(onFinishedCalled)
         assertFalse(viewModel.isDeletingAccount.value)
     }
 
@@ -627,21 +628,32 @@ class AuthAndOnboardingViewModelsTest {
     }
 
     @Test
-    fun `SettingsSubViewModel deleteAccount reports failure without calling onDeleted`() = runTest {
-        var onDeletedCalled = false
-        var onFailedCalled = false
+    fun `SettingsSubViewModel deleteAccount still ends the session when the server answers with an error`() = runTest {
+        var onFinishedCalled = false
 
         val viewModel = SettingsSubViewModel(
-            deleteAccountProvider = { throw IllegalStateException("boom") }
+            deleteAccountProvider = { throw CommonIntercommunicationErrors.GenericError("UNEXPECTED_CODE") }
         )
-        viewModel.deleteAccount(
-            onDeleted = { onDeletedCalled = true },
-            onFailed = { onFailedCalled = true }
-        )
+        viewModel.deleteAccount(onFinished = { onFinishedCalled = true })
         testScheduler.advanceUntilIdle()
 
-        assertFalse(onDeletedCalled)
-        assertTrue(onFailedCalled)
+        // iOS parity: the user is sent back to login even if the response isn't ACCOUNT_DELETED
+        assertTrue(onFinishedCalled)
+        assertFalse(viewModel.isDeletingAccount.value)
+    }
+
+    @Test
+    fun `SettingsSubViewModel deleteAccount ends the session and flags a network error`() = runTest {
+        var onFinishedCalled = false
+
+        val viewModel = SettingsSubViewModel(
+            deleteAccountProvider = { throw CommonIntercommunicationErrors.NetworkError("offline") }
+        )
+        viewModel.deleteAccount(onFinished = { onFinishedCalled = true })
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(onFinishedCalled)
+        assertTrue(viewModel.showNetworkError.value)
         assertFalse(viewModel.isDeletingAccount.value)
     }
 
