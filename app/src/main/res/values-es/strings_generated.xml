@@ -199,7 +199,6 @@
     <string name="if_you_have_doubts_about_how_we_use_your_data_please_review_our_privacy_policy_https_reportamelo_app_legal_privacy">Si tienes dudas acerca como nosotros usamos tus datos puedes revisar nuestra [Política de privacidad](https://reportamelo.app/legal/privacy).</string>
     <string name="if_you_have_doubts_please_review_our_end_user_license_agreement_https_reportamelo_app_legal_eula">Si tienes dudas por favor visita nuestra [Licencia de usuario final](https://reportamelo.app/legal/eula).</string>
     <string name="if_you_have_doubts_please_review_our_policies_https_reportamelo_app_legal_policies">Sí tienes dudas, por favor revisá nuestras [Políticas](https://reportamelo.app/legal/policies).</string>
-    <string name="if_your_are_using_login_with_apple_you_have_to_revoke_the_access_to_your_account_from_apple_to_delete_your_access_to_this_app">Si estas utilizando el inicio de sesión con Apple, debes de desvincularlo de forma manual en el Cuenta de Apple &gt; Iniciar sesión con Apple &gt; Apps y sitios web.</string>
     <string name="image">Ímagen</string>
     <string name="impersonation_or_fake_account">Impersonar o cuenta falsa</string>
     <string name="in_progress">En Progreso</string>

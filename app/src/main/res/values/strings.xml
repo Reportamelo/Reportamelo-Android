@@ -90,7 +90,6 @@
     <string name="proceed_to_delete">Proceed to Delete</string>
     <string name="delete_account_text">Delete Account?</string>
     <string name="this_action_is_permanent_and_cannot_be_undone_all_your_data_will_be_pe">This action is permanent and cannot be undone. All your data will be permanently removed.</string>
-    <string name="we_couldn_t_delete_your_account_please_try_again">We couldn\'t delete your account. Please try again.</string>
     <string name="your_account_was_deleted_but_you_can_register_again_whenever_you_want_text">Your account was deleted, but you can register again whenever you want.</string>
     <string name="clear_search">Clear search</string>
     <string name="district_city">District / City</string>

@@ -90,7 +90,6 @@
     <string name="proceed_to_delete">Continuar con el borrado</string>
     <string name="delete_account_text">¿Borrar cuenta?</string>
     <string name="this_action_is_permanent_and_cannot_be_undone_all_your_data_will_be_pe">Esta acción es permanente y no se puede deshacer. Todos tus datos se eliminarán de forma permanente.</string>
-    <string name="we_couldn_t_delete_your_account_please_try_again">No pudimos borrar tu cuenta. Por favor intenta de nuevo.</string>
     <string name="your_account_was_deleted_but_you_can_register_again_whenever_you_want_text">Tu cuenta fue borrada, pero tú puedes registrarte de nuevo cuando quieras.</string>
     <string name="clear_search">Limpiar búsqueda</string>
     <string name="district_city">Distrito / Ciudad</string>

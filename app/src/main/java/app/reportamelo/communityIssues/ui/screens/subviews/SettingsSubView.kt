@@ -847,11 +847,6 @@ fun SettingsSubView(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = stringResource(R.string.if_your_are_using_login_with_apple_you_have_to_revoke_the_access_to_your_account_from_apple_to_delete_your_access_to_this_app),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     ThemedButton(
                         message = stringResource(R.string.delete_my_account),
@@ -978,15 +973,7 @@ fun SettingsSubView(
                     onClick = {
                         viewModel.dismissDeleteAlert()
                         viewModel.deleteAccount(
-                            onDeleted = { onAccountDeleted?.invoke() },
-                            onFailed = {
-                                coroutineScope.launch {
-                                    toastState.show(
-                                        message = localized(R.string.we_couldn_t_delete_your_account_please_try_again, "We couldn't delete your account. Please try again."),
-                                        type = ToastType.Error
-                                    )
-                                }
-                            }
+                            onFinished = { onAccountDeleted?.invoke() }
                         )
                     },
                     colors = ButtonDefaults.textButtonColors(

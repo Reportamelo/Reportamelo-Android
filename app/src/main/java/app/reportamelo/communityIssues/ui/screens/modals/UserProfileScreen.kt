@@ -233,7 +233,9 @@ fun UserProfileScreen(
                     subViewName = stringResource(R.string.settings),
                     onBack = { currentDestination = null },
                     onAccountDeleted = {
+                        // iOS: appState.logout() + landingController.logout(), back to the login screen
                         currentDestination = null
+                        authViewModel.logout()
                         landingViewModel.logout(authViewModel)
                         landingViewModel.setAccountDeleted(true)
                         onLogout?.invoke()
