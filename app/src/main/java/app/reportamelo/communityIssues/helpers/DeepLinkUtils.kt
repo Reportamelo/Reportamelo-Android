@@ -81,6 +81,15 @@ fun deepLinkHandler(pathSegments: List<String>): DeepLink? {
 }
 
 /**
+ * `https://reportamelo.app/reports/create`: the "create your first report" button of the welcome
+ * email. Opens [app.reportamelo.communityIssues.ui.screens.tabs.CreateReportView].
+ */
+fun isCreateReportLink(uri: Uri): Boolean = isCreateReportLink(uri.pathSegments.orEmpty())
+
+fun isCreateReportLink(pathSegments: List<String>): Boolean =
+    pathSegments.filter { it.isNotEmpty() && it != "/" } == listOf("reports", "create")
+
+/**
  * Empty report shown (behind the skeleton) while a deep-linked report loads, like the blank
  * `report` iOS DeepLinkRouter starts with. Its blank id keeps DetailView from fetching anything.
  */
@@ -125,10 +134,11 @@ class DeepLinkRouter internal constructor(
         val shared = DeepLinkRouter()
     }
 
-    /** Destinations a push notification tap can open. */
+    /** Destinations a push notification tap (or a link without a resource, like create) can open. */
     sealed interface PushRoute {
         data class Report(val reportId: String) : PushRoute
         data object MyReports : PushRoute
+        data object CreateReport : PushRoute
     }
 
     var pendingDeepLink: DeepLink? = null
@@ -142,10 +152,30 @@ class DeepLinkRouter internal constructor(
     var presentAlert = MutableStateFlow(false)
     var isReadyToRoute = false
 
+    /**
+     * One-shot request to show the create report tab, consumed by TabBarView with
+     * [consumeCreateReportRequest]. [activeTab] alone is not enough: it may already hold the ADD
+     * index (e.g. after going back from it), and writing the same value again emits nothing.
+     */
+    val createReportRequested = MutableStateFlow(false)
+
     private var loadJob: Job? = null
 
     fun handleIncomingURL(url: Uri) {
+        if (isCreateReportLink(url)) {
+            openCreateReport()
+            return
+        }
         handleDeepLink(deepLinkHandler(url) ?: return)
+    }
+
+    /** `https://reportamelo.app/reports/create` (welcome email): goes to the create report tab. */
+    fun openCreateReport() {
+        handlePushRoute(PushRoute.CreateReport)
+    }
+
+    fun consumeCreateReportRequest() {
+        createReportRequested.value = false
     }
 
     fun handleDeepLink(deepLink: DeepLink) {
@@ -198,6 +228,10 @@ class DeepLinkRouter internal constructor(
                 activeTab.value = TabDestination.PROFILE.activeTabIndex
                 ProfileRouter.shared.popToRoot()
                 ProfileRouter.shared.goTo(ProfileDestinations.REPORTS)
+            }
+            PushRoute.CreateReport -> {
+                activeTab.value = TabDestination.ADD.activeTabIndex
+                createReportRequested.value = true
             }
         }
     }
