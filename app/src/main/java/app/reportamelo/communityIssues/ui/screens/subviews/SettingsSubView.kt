@@ -873,7 +873,7 @@ fun SettingsSubView(
                         )
                         SelectionContainer {
                             Text(
-                                text = "v1.0.0",
+                                text = "v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
@@ -901,7 +901,7 @@ fun SettingsSubView(
                         )
                         SelectionContainer {
                             Text(
-                                text = "8466b51",
+                                text = BuildConfig.GIT_COMMIT,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,

@@ -8,6 +8,17 @@ plugins {
 
 }
 
+// Commit the build comes from, shown in Settings > About. GitHub Actions sets GITHUB_SHA by itself in
+// every job; local builds ask git instead.
+val gitCommit: Provider<String> = providers.environmentVariable("GITHUB_SHA")
+    .orElse(
+        providers.exec {
+            commandLine("git", "rev-parse", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+    )
+    .map { sha -> sha.trim().take(7).ifEmpty { "unknown" } }
+
 android {
     namespace = "app.reportamelo.communityIssues"
     compileSdk {
@@ -20,6 +31,7 @@ android {
         targetSdk = 37
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+        buildConfigField("String", "GIT_COMMIT", "\"${gitCommit.get()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
