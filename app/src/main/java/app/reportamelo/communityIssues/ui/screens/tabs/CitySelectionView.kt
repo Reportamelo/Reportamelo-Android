@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -35,6 +34,7 @@ import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.CityFilter
 import app.reportamelo.communityIssues.controllers.CitySelectionViewModel
 import app.reportamelo.communityIssues.controllers.LandingViewModel
+import app.reportamelo.communityIssues.ui.components.SubViewTopBar
 import app.reportamelo.communityIssues.ui.theme.CommunityIssueReporterTheme
 import app.reportamelo.communityIssues.ui.theme.radialGradientBackground
 import app.reportamelo.models.FriendlyCityDistribution
@@ -86,45 +86,9 @@ fun CitySelectionView(
 //            .radialGradientBackground(topLeading = true, radiusFraction = 0.54f),
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.select_a_city),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-//                        textAlign = TextAlign.Center
-                    )
-
-
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        Surface(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .size(40.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = 2.dp,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.back),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+            SubViewTopBar(
+                title = stringResource(R.string.select_a_city),
+                onBack = onBack
             )
         }
     ) { paddingValues ->
@@ -232,7 +196,8 @@ fun CitySelectionView(
                     Text(
                         text = stringResource(R.string.there_are_no_cities_that_match_with_your_search),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             } else {

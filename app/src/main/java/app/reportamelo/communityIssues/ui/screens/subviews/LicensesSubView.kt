@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.*
@@ -26,8 +25,8 @@ import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.LicensesViewModel
 import app.reportamelo.communityIssues.datamodel.AssetLicenseSource
 import app.reportamelo.communityIssues.datamodel.License
+import app.reportamelo.communityIssues.ui.components.SubViewTopBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesSubView(
     modifier: Modifier = Modifier,
@@ -43,19 +42,10 @@ fun LicensesSubView(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(subViewName) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back)
-                            )
-                        }
-                    }
-                },
-                actions = {
+            SubViewTopBar(
+                title = subViewName,
+                onBack = onBack,
+                action = {
                     IconButton(
                         onClick = viewModel::toggleAll,
                         enabled = state.licenses.isNotEmpty()
