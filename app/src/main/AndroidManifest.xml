@@ -56,6 +56,22 @@
                 <data android:scheme="https" />
                 <data android:host="development-share.reportamelo.app" />
             </intent-filter>
+
+            <!-- Android App Link of the welcome email's "create your first report" button:
+                 https://reportamelo.app/reports/create. Only this path is claimed so the rest of
+                 the website keeps opening in the browser. Needs
+                 https://reportamelo.app/.well-known/assetlinks.json to be verified. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="reportamelo.app" />
+                <data android:path="/reports/create" />
+                <data android:path="/reports/create/" />
+            </intent-filter>
         </activity>
 
         <!-- AdMob Application ID: set per build type in app/build.gradle.kts (debug = Google sample ID) -->

@@ -253,4 +253,69 @@ class DeepLinkRouterTest {
     }
 
     // endregion
+
+    // region Create report link (welcome email)
+
+    @Test
+    fun `isCreateReportLink matches only reports create`() {
+        // https://reportamelo.app/reports/create and with a trailing slash
+        assertTrue(isCreateReportLink(listOf("reports", "create")))
+        assertTrue(isCreateReportLink(listOf("reports", "create", "")))
+
+        assertFalse(isCreateReportLink(emptyList()))
+        assertFalse(isCreateReportLink(listOf("reports")))
+        assertFalse(isCreateReportLink(listOf("reports", "create", "extra")))
+        assertFalse(isCreateReportLink(listOf("legal", "terms")))
+        assertFalse(isCreateReportLink(reportSegments))
+    }
+
+    @Test
+    fun `create report link opens the create report tab`() = runTest {
+        val router = router { loadedReport }
+        router.isReadyToRoute = true
+
+        router.openCreateReport()
+
+        assertEquals(5, router.activeTab.value)
+        assertTrue(router.createReportRequested.value)
+        assertFalse(router.isPresented.value)
+
+        router.consumeCreateReportRequest()
+        assertFalse(router.createReportRequested.value)
+    }
+
+    @Test
+    fun `create report link asks to navigate again even when activeTab already points to it`() = runTest {
+        val router = router { loadedReport }
+        router.isReadyToRoute = true
+        router.activeTab.value = 5
+
+        router.openCreateReport()
+
+        assertTrue(router.createReportRequested.value)
+    }
+
+    @Test
+    fun `create report link on a cold start waits for the tabs`() = runTest {
+        val requested = mutableListOf<String>()
+        val router = router { id -> requested += id; loadedReport }
+
+        router.handleDeepLink(deepLinkHandler(reportSegments)!!)
+        router.openCreateReport()
+
+        assertEquals(DeepLinkRouter.PushRoute.CreateReport, router.pendingPushRoute)
+        assertFalse(router.createReportRequested.value)
+
+        router.isReadyToRoute = true
+        router.processPendingDeepLink()
+        advanceUntilIdle()
+
+        assertEquals(5, router.activeTab.value)
+        assertTrue(router.createReportRequested.value)
+        assertNull(router.pendingDeepLink)
+        assertNull(router.pendingPushRoute)
+        assertTrue(requested.isEmpty())
+    }
+
+    // endregion
 }

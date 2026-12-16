@@ -63,6 +63,18 @@ fun TabBarView(
         }
     }
 
+    // https://reportamelo.app/reports/create (welcome email): open the create report tab even when
+    // activeTab already holds its index, then consume the request
+    val createReportRequested by DeepLinkRouter.shared.createReportRequested.collectAsState()
+    LaunchedEffect(createReportRequested, currentRoute != null) {
+        if (!isPreview && createReportRequested && currentRoute != null) {
+            if (currentRoute != TabDestination.ADD.route) {
+                navigateToTab(navController, TabDestination.ADD.route)
+            }
+            DeepLinkRouter.shared.consumeCreateReportRequest()
+        }
+    }
+
     // Equivalent to iOS .task { router.isReadyToRoute = true; router.processPendingDeepLink() }
     // and .onDisappear { router.isReadyToRoute = false }: a link opened on a cold start or before
     // logging in waits until the tabs are on screen
