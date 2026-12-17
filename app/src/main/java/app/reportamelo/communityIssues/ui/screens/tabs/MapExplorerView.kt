@@ -3,12 +3,15 @@ package app.reportamelo.communityIssues.ui.screens.tabs
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.filled.House
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NaturePeople
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Recycling
@@ -73,12 +77,13 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
+import androidx.core.app.ActivityCompat
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import app.reportamelo.commons.IssueStatus
@@ -93,7 +98,9 @@ import app.reportamelo.communityIssues.helpers.DeepLinkPlaceholderReport
 import app.reportamelo.communityIssues.helpers.DeepLinkRouter
 import app.reportamelo.communityIssues.helpers.MapFocusCoordinator
 import app.reportamelo.communityIssues.helpers.maps.SearchCompleter
+import app.reportamelo.communityIssues.helpers.maps.hasLocationPermission
 import app.reportamelo.communityIssues.helpers.maps.rememberMapStyleOptions
+import app.reportamelo.communityIssues.helpers.maps.requestUserLocation
 import app.reportamelo.communityIssues.ui.components.BasicInformationView
 import app.reportamelo.communityIssues.ui.components.CustomTabBar
 import app.reportamelo.communityIssues.ui.components.DetailView
@@ -157,6 +164,11 @@ private const val ClusterMaxDistance = 60
 // marker (25dp): otherwise a report on that edge ends up under the FAB.
 private val ClusterBoundsPadding = 56.dp + 16.dp - Dimensions.ThemeSpacing * 2 + 25.dp
 
+// The location button stacks above the add-report FAB that TabBarView's Scaffold draws (56dp, 16dp
+// from the edges), with the same size and gap as in Google Maps
+private val FabMargin = 16.dp
+private val LocationButtonBottomPadding = FabMargin + 56.dp + 20.dp
+
 private val REPORT_ID_REGEX =Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -195,16 +207,8 @@ fun MapExplorerView(
     // Reports currently grouped into a cluster marker (not drawn individually)
     var clusteredReportIds by remember { mutableStateOf(emptySet<String>()) }
 
-    val hasLocationPermission = remember(context) {
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-    }
+    var hasLocationPermission by remember { mutableStateOf(context.hasLocationPermission()) }
+    var isLocating by remember { mutableStateOf(false) }
 
     // Saveable: switching tabs disposes this screen and NavHost restores the camera where the
     // user left it (center and zoom), like the iOS TabView keeping the Map alive.
@@ -240,6 +244,57 @@ fun MapExplorerView(
                 cameraPositionState.position = targetCameraPosition
             }
         }
+    }
+
+    val locationUnavailableMessage = stringResource(R.string.could_not_get_your_location)
+    val centerOnUserLocation: () -> Unit = {
+        if (!isLocating) {
+            isLocating = true
+            requestUserLocation(context) { location ->
+                // Canceled with the screen: a fix arriving after leaving the tab moves nothing
+                coroutineScope.launch {
+                    isLocating = false
+                    if (location == null) {
+                        Toast.makeText(context, locationUnavailableMessage, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    controller.centerMapOnUserLocation(location)
+                    // Animated here and marked as applied: a second tap from the same spot requests
+                    // an equal region, which would not relaunch the effect above
+                    appliedCameraVersion = appState.cameraPositionVersion
+                    cameraPositionState.animate(
+                        update = CameraUpdateFactory.newCameraPosition(
+                            appState.cameraPosition.value.toGoogleCameraPosition()
+                        ),
+                        durationMs = 400
+                    )
+                }
+            }
+        }
+    }
+
+    val activity = LocalActivity.current
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasLocationPermission = context.hasLocationPermission()
+        if (hasLocationPermission) {
+            centerOnUserLocation()
+        } else if (
+            activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        ) {
+            // Android no longer shows the request: only the app's settings can grant it
+            showLocationAlert = true
+        }
+    }
+    val appSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasLocationPermission = context.hasLocationPermission()
+        if (hasLocationPermission) centerOnUserLocation()
     }
 
     // Equivalent to iOS .task { controller.authViewModel = appState; controller.settings = settings; await controller.loadReports() }
@@ -336,8 +391,9 @@ fun MapExplorerView(
                 zoomControlsEnabled = false,
                 compassEnabled = true
             ),
-            // No map controls live at the bottom (compass is top-left, zoom/location are off) and
-            // the FAB sits bottom-right, away from the bottom-left Google logo: only a small margin
+            // No SDK controls live at the bottom (compass is top-left, zoom/location are off) and
+            // our location button and the FAB sit bottom-right, away from the bottom-left Google logo:
+            // only a small margin
             contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = Dimensions.ThemeSpacing * 2)
         ) {
             ReportClusters(
@@ -400,24 +456,51 @@ fun MapExplorerView(
                 onSearchTextChange = { controller.updateSearchText(it) },
                 isSearchExpanded = isSearchExpanded,
                 onSearchExpandedChange = { controller.setSearchExpanded(it) },
-                onSearchActivated = { controller.setSearchActivated(it) },
-                onLocationTap = {
-                    val fineGranted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.ACCESS_FINE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED
-                    val coarseGranted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED
+                onSearchActivated = { controller.setSearchActivated(it) }
+            )
+        }
 
-                    if (!fineGranted && !coarseGranted) {
-                        showLocationAlert = true
+        // Center on the user's location, where Google Maps users look for it. Neutral colors keep
+        // the add-report FAB below as the primary action.
+        AnimatedVisibility(
+            visible = !isSearchExpanded,
+            enter = scaleIn() + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = FabMargin, bottom = LocationButtonBottomPadding)
+        ) {
+            FloatingActionButton(
+                modifier = Modifier.testTag("map_location_button"),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = {
+                    hasLocationPermission = context.hasLocationPermission()
+                    if (hasLocationPermission) {
+                        centerOnUserLocation()
                     } else {
-                        controller.centerMapOnUserLocation()
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
                     }
                 }
-            )
+            ) {
+                if (isLocating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.MyLocation,
+                        contentDescription = stringResource(R.string.center_on_user_location)
+                    )
+                }
+            }
         }
 
         // Search Expanded Overlay: ReportOverviewList or SuggestionsResultList
@@ -572,7 +655,7 @@ fun MapExplorerView(
                             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.fromParts("package", context.packageName, null)
                         )
-                        context.startActivity(intent)
+                        appSettingsLauncher.launch(intent)
                     }
                 ) {
                     Text(stringResource(R.string.settings))

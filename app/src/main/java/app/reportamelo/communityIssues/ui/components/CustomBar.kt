@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,8 +67,7 @@ fun CustomTabBar(
     onSearchTextChange: (String) -> Unit,
     isSearchExpanded: Boolean,
     onSearchExpandedChange: (Boolean) -> Unit,
-    onSearchActivated: (Boolean) -> Unit,
-    onLocationTap: (() -> Unit)? = null
+    onSearchActivated: (Boolean) -> Unit
 ) {
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
@@ -136,8 +134,6 @@ fun CustomTabBar(
         // 16.dp start padding + 16.dp end padding + 12.dp spacing + 60.dp minimize button = 104.dp
         val fitSearchBarWidth = (maxWidth - 104.dp).coerceAtLeast(60.dp)
         val currentSearchBarWidth = lerp(60.dp, fitSearchBarWidth, expandProgress)
-        // Location button (45.dp) + spacing (12.dp) = 57.dp when collapsed, 0.dp when expanded
-        val locationSlotWidth = lerp(57.dp, 0.dp, expandProgress)
 
         Row(
             modifier = Modifier
@@ -147,45 +143,6 @@ fun CustomTabBar(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Location Button slot (collapses smoothly as search expands)
-            if (locationSlotWidth > 0.5.dp) {
-                Box(
-                    modifier = Modifier
-                        .width(locationSlotWidth)
-                        .height(45.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = barSurfaceColor,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(0.5.dp, barBorderColor),
-                        modifier = Modifier
-                            .size(45.dp)
-                            .graphicsLayer {
-                                alpha = (1f - expandProgress).coerceIn(0f, 1f)
-                                val scale = lerp(1.dp, 0.7.dp, expandProgress).value
-                                scaleX = scale
-                                scaleY = scale
-                            },
-                        onClick = {
-                            if (!isSearchExpanded) {
-                                onLocationTap?.invoke()
-                            }
-                        }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.NearMe,
-                                contentDescription = stringResource(R.string.location),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             // Expandable Search Bar
             Box(
                 modifier = Modifier

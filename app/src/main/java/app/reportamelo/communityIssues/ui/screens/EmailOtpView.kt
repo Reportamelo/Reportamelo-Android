@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,19 +55,20 @@ fun EmailOtpView(
             IconButton(
                 onClick = { if (showOtp) viewModel.changeEmail() else onBack() },
                 enabled = status != OtpStatus.VERIFYING,
-                // Aligns the arrow with the card content
-                modifier = Modifier.offset(x = (-12).dp)
+                // Aligns the chevron with the card content
+                modifier = Modifier.offset(x = (-16).dp)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back)
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.back),
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Text(
                 text = stringResource(if (showOtp) R.string.otp_enter_code_title else R.string.sign_in_with_email),
                 fontWeight = FontWeight.Medium,
                 fontSize = 18.sp,
-                modifier = Modifier.offset(x = (-8).dp)
+                modifier = Modifier.offset(x = (-16).dp)
             )
         }
 
