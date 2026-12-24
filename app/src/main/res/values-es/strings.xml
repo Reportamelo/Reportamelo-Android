@@ -191,4 +191,7 @@
     <string name="contraventions">Contravenciones</string>
     <string name="push_channel_name">Notificaciones</string>
     <string name="push_channel_description">Novedades sobre tus reportes y tu comunidad</string>
+    <string name="there_is_already_a_report_here">Ya hay un reporte en este lugar</string>
+    <string name="check_that_it_isnt_the_same_problem">Verifica que no sea el mismo problema antes de continuar.</string>
+    <string name="existing_report">Reporte existente</string>
 </resources>

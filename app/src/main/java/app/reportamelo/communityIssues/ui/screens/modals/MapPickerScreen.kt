@@ -33,10 +33,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.reportamelo.commons.GeoCodingService
+import app.reportamelo.communityIssues.controllers.ReportSpotsController
 import app.reportamelo.communityIssues.datamodel.Locator
 import app.reportamelo.communityIssues.datamodel.LocatorDAO
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
 import app.reportamelo.communityIssues.helpers.maps.rememberMapStyleOptions
+import app.reportamelo.communityIssues.ui.components.ExistingReportTipOverlay
+import app.reportamelo.communityIssues.ui.components.ReportSpotPins
+import app.reportamelo.communityIssues.ui.components.TrackPickedPlace
 import app.reportamelo.models.Coordinate
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -72,6 +76,7 @@ private val SearchBarLogoInset = 16.dp
 fun MapPickerScreen(
     modifier: Modifier = Modifier,
     initialCoordinate: Coordinate,
+    spotsController: ReportSpotsController,
     model: ReportDataModel = ReportDataModel.shared,
     onDismiss: () -> Unit,
     onConfirm: (Coordinate, Locator) -> Unit
@@ -106,6 +111,9 @@ fun MapPickerScreen(
             24f
         )
     }
+
+    val spotsState by spotsController.state.collectAsState()
+    TrackPickedPlace(spotsController, cameraPositionState)
 
     LaunchedEffect(cameraPositionState) {
         snapshotFlow {
@@ -340,7 +348,9 @@ fun MapPickerScreen(
                             myLocationButtonEnabled = false,
                             compassEnabled = true
                         )
-                    )
+                    ) {
+                        ReportSpotPins(spots = spotsState.spots)
+                    }
                 }
 
                 // Centered target reticle icon matching iOS "scope" icon
@@ -510,6 +520,14 @@ fun MapPickerScreen(
                         )
                     )
                 }
+
+                // Last, so that the search bar doesn't cover it on small screens
+                ExistingReportTipOverlay(
+                    modifier = Modifier.matchParentSize(),
+                    isVisible = spotsState.isTipVisible,
+                    offset = 24.dp,
+                    onClose = spotsController::dismissTip
+                )
             }
         }
     }

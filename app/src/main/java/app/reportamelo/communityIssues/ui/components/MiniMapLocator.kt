@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.reportamelo.communityIssues.controllers.ReportSpotsController
 import app.reportamelo.communityIssues.helpers.maps.rememberMapStyleOptions
 import app.reportamelo.models.Coordinate
 import com.google.android.gms.location.LocationServices
@@ -44,6 +45,9 @@ import app.reportamelo.communityIssues.R
 fun MiniMapLocator(
     modifier: Modifier = Modifier,
     coordinate: Coordinate,
+    spotsController: ReportSpotsController,
+    /** False while MapPickerScreen is open: it is the one that picks the place then. */
+    isPicking: Boolean = true,
     onExpandMap: (Coordinate) -> Unit,
     onSettled: (coordinate: Coordinate, debounceMillis: Long) -> Unit,
     onCoordinateChanged: (Coordinate) -> Unit = {},
@@ -58,6 +62,11 @@ fun MiniMapLocator(
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(LatLng(coordinate.lat, coordinate.lng), 16f)
+    }
+
+    val spotsState by spotsController.state.collectAsState()
+    if (isPicking) {
+        TrackPickedPlace(spotsController, cameraPositionState)
     }
 
     DisposableEffect(Unit) {
@@ -210,7 +219,9 @@ fun MiniMapLocator(
                     compassEnabled = false,
                     myLocationButtonEnabled = false
                 )
-            )
+            ) {
+                ReportSpotPins(spots = spotsState.spots, size = 28.dp)
+            }
         }
 
         // Centered "+" icon matching iOS MiniMapLocator
