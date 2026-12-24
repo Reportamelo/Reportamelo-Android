@@ -29,6 +29,7 @@ import app.reportamelo.communityIssues.controllers.ReportController
 import app.reportamelo.communityIssues.datamodel.Report
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
 import app.reportamelo.communityIssues.datamodel.ReportStates
+import app.reportamelo.communityIssues.helpers.LockScreenOrientation
 import app.reportamelo.communityIssues.ui.components.ThemedButton
 import app.reportamelo.communityIssues.ui.components.ThemedButtonType
 import kotlin.math.roundToInt
@@ -44,6 +45,12 @@ fun ReportWizardContainer(
     showCancelButton: Boolean = false,
     reportToModify: Report? = null
 ) {
+    // Portrait only, so rotating cannot recreate the activity and close the wizard mid-report.
+    // Opened in landscape, the lock recreates the activity once: callers keep the open wizard in
+    // state that survives it (CreateReportView locks before it opens, the profile keeps it in
+    // ProfileNavigationViewModel).
+    LockScreenOrientation()
+
     val controller: ReportController = viewModel()
     val scrollState = rememberScrollState()
     val steps = ReportStep.entries
