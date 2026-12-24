@@ -3,6 +3,8 @@ package app.reportamelo.communityIssues.ui.screens.modals
 import app.reportamelo.communityIssues.ui.theme.Dimensions
 import app.reportamelo.communityIssues.ui.screens.excludingTabBar
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import app.reportamelo.commons.ViewOptions
 import app.reportamelo.commons.utils.userAlias
 import app.reportamelo.communityIssues.LocalAuthViewModel
 import app.reportamelo.communityIssues.controllers.LandingViewModel
+import app.reportamelo.communityIssues.controllers.ProfileNavigationViewModel
 import app.reportamelo.communityIssues.datamodel.AuthViewModel
 import app.reportamelo.communityIssues.datamodel.ProfileDataModel
 import app.reportamelo.communityIssues.datamodel.Report
@@ -100,20 +103,32 @@ fun UserProfileScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
-    var currentDestination by remember { mutableStateOf<ProfileDestinations?>(null) }
-    var reportToModify by remember { mutableStateOf<Report?>(null) }
-    var timelineReportId by remember { mutableStateOf<String?>(null) }
+    // Kept in a ViewModel so the open sub-view outlives the activity being recreated (the modify
+    // wizard locks to portrait). The map's sheet copy gets its own instance.
+    val navigation: ProfileNavigationViewModel =
+        viewModel(key = "ProfileNavigation-$followsProfileRouter")
+    val navigationState by navigation.state.collectAsState()
+    val currentDestination = navigationState.currentDestination
+    val reportToModify = navigationState.reportToModify
+    val timelineReportId = navigationState.timelineReportId
+
+    // Leaving the screen still drops the stack, as the plain `remember` state did; recreating the
+    // activity does not
+    val activity = LocalActivity.current
+    DisposableEffect(navigation) {
+        onDispose {
+            if (activity?.isChangingConfigurations != true) navigation.popToRoot()
+        }
+    }
 
     if (followsProfileRouter) {
         val routerRequest by ProfileRouter.shared.request.collectAsState()
         LaunchedEffect(routerRequest) {
             val request = routerRequest ?: return@LaunchedEffect
             // iOS popToRoot(): close whatever was stacked on top of the profile
-            reportToModify = null
-            timelineReportId = null
             val destination = request.destination
             // Guests can't open the profile cells (disableCellButton), so they stay on the root
-            currentDestination = destination?.takeUnless { userRepository.isGuestUser() }
+            navigation.popToRoot(destination?.takeUnless { userRepository.isGuestUser() })
             ProfileRouter.shared.consume()
         }
     }
@@ -133,10 +148,10 @@ fun UserProfileScreen(
 
     val transitions = rememberSubViewTransitions()
     val route: ProfileRoute = when {
-        reportToModify != null -> ProfileRoute.ModifyReport(reportToModify!!)
-        timelineReportId != null -> ProfileRoute.Timeline(timelineReportId!!)
+        reportToModify != null -> ProfileRoute.ModifyReport(reportToModify)
+        timelineReportId != null -> ProfileRoute.Timeline(timelineReportId)
         currentDestination != null && currentDestination != ProfileDestinations.SIGN_PETITIONS ->
-            ProfileRoute.Destination(currentDestination!!)
+            ProfileRoute.Destination(currentDestination)
         else -> ProfileRoute.Root
     }
 
@@ -144,11 +159,7 @@ fun UserProfileScreen(
     // (Settings -> city selection, the wizard steps) register theirs later, so they still win
     // while that layer is open.
     BackHandler(enabled = route != ProfileRoute.Root) {
-        when {
-            reportToModify != null -> reportToModify = null
-            timelineReportId != null -> timelineReportId = null
-            else -> currentDestination = null
-        }
+        navigation.back()
     }
 
     val options = listOf(
@@ -205,36 +216,36 @@ fun UserProfileScreen(
         when (target) {
             is ProfileRoute.ModifyReport -> ReportWizardContainer(
                 model = ReportDataModel.shared,
-                onCompletion = { _, _ -> reportToModify = null },
+                onCompletion = { _, _ -> navigation.closeModify() },
                 reportToModify = target.report
             )
 
             is ProfileRoute.Timeline -> ReportTimelineSubView(
                 reportId = target.reportId,
-                onBack = { timelineReportId = null }
+                onBack = { navigation.closeTimeline() }
             )
 
             is ProfileRoute.Destination -> when (target.destination) {
                 ProfileDestinations.REPORTS -> MyReportsSubView(
                     subViewName = stringResource(R.string.my_reports),
                     mode = ViewOptions.LIST_AND_MODIFY,
-                    onReportToModify = { reportToModify = it },
-                    onOpenTimeline = { timelineReportId = it },
-                    onBack = { currentDestination = null }
+                    onReportToModify = { navigation.openModify(it) },
+                    onOpenTimeline = { navigation.openTimeline(it) },
+                    onBack = { navigation.closeDestination() }
                 )
 
                 ProfileDestinations.COMMENTS -> CommentsSubView(
                     subViewName = stringResource(R.string.my_comments),
                     mode = ViewOptions.LIST,
-                    onBack = { currentDestination = null }
+                    onBack = { navigation.closeDestination() }
                 )
 
                 ProfileDestinations.SETTINGS -> SettingsSubView(
                     subViewName = stringResource(R.string.settings),
-                    onBack = { currentDestination = null },
+                    onBack = { navigation.closeDestination() },
                     onAccountDeleted = {
                         // iOS: appState.logout() + landingController.logout(), back to the login screen
-                        currentDestination = null
+                        navigation.closeDestination()
                         authViewModel.logout()
                         landingViewModel.logout(authViewModel)
                         landingViewModel.setAccountDeleted(true)
@@ -243,12 +254,12 @@ fun UserProfileScreen(
                 )
 
                 ProfileDestinations.MODERATION -> ReportsAndViolationsCenterView(
-                    onBack = { currentDestination = null }
+                    onBack = { navigation.closeDestination() }
                 )
 
                 ProfileDestinations.LICENSES -> LicensesSubView(
                     subViewName = stringResource(R.string.licenses),
-                    onBack = { currentDestination = null }
+                    onBack = { navigation.closeDestination() }
                 )
 
                 // Not reachable from this screen: the route maps it to Root
@@ -366,7 +377,7 @@ fun UserProfileScreen(
                                         onClick = {
                                             option.destination?.let { destination ->
                                                 onNavigate?.invoke(destination)
-                                                currentDestination = destination
+                                                navigation.openDestination(destination)
                                             }
                                         }
                                     )

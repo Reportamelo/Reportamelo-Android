@@ -49,6 +49,7 @@ import app.reportamelo.repository.UserRepository
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.helpers.DisableNavigationBarScrim
+import app.reportamelo.communityIssues.helpers.LockScreenOrientation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +62,10 @@ fun CreateReportView(
     val haptic = LocalHapticFeedback.current
     var showFilterMenu by remember { mutableStateOf(false) }
     var selectedMatter by remember { mutableStateOf<MatterToSolve?>(null) }
+
+    // Portrait only, for the grid and the wizard it opens: rotating would recreate the activity
+    // and close the wizard, losing what the user had filled in
+    LockScreenOrientation()
 
     LaunchedEffect(Unit) {
         controller.getReportsCount()
