@@ -3,6 +3,8 @@ package app.reportamelo.network
 import app.reportamelo.commons.Apis
 import app.reportamelo.models.MapExplorerQueryParams
 import app.reportamelo.models.MapExplorerReport
+import app.reportamelo.models.ReportSpot
+import app.reportamelo.models.SpotsQueryParams
 
 open class MapExplorerService(
     private val client: ServiceClient = ServiceClient(
@@ -29,6 +31,18 @@ open class MapExplorerService(
         return client.get(
             path = "map-explorer/reports/$id",
             headers = headers,
+            withOAuth = false
+        )
+    }
+
+    /**
+     * Places with reports around a point, without their details. It is the only response of the map
+     * that comes as JSON: [ServiceClient] picks the decoder from its Content-Type.
+     */
+    open suspend fun spots(q: SpotsQueryParams): List<ReportSpot> {
+        return client.gets(
+            path = "map-explorer/spots",
+            query = q,
             withOAuth = false
         )
     }

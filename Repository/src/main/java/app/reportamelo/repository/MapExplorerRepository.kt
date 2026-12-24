@@ -26,6 +26,11 @@ object MapExplorerRepository {
         }
     }
 
+    /** Places already reported around [center]. The endpoint only accepts from 100 to 3000 meters. */
+    suspend fun spots(center: Coordinate, radiusMeters: Int): List<ReportSpot> {
+        return service.spots(SpotsQueryParams(lat = center.lat, lng = center.lng, radius = radiusMeters))
+    }
+
     suspend fun report(id: String, countryCode: String, cityId: String): MapExplorerReport {
         return try {
             service.report(id, mapOf("CountryCode" to countryCode, "CityId" to cityId))

@@ -1,9 +1,12 @@
 package app.reportamelo.repository
 
 import app.reportamelo.commons.CommonIntercommunicationErrors
+import app.reportamelo.models.Coordinate
 import app.reportamelo.models.GenericResponse
 import app.reportamelo.models.MapExplorerQueryParams
 import app.reportamelo.models.MapExplorerReport
+import app.reportamelo.models.ReportSpot
+import app.reportamelo.models.SpotsQueryParams
 import app.reportamelo.network.MapExplorerService
 import app.reportamelo.network.ServiceError
 import kotlinx.coroutines.test.runTest
@@ -149,5 +152,22 @@ class MapExplorerRepositoryTest {
         assertEquals("SV-SSC-20260906-40nPehqkecslz7GJ", capturedId)
         assertEquals("SV", capturedHeaders?.get("CountryCode"))
         assertEquals("", capturedHeaders?.get("CityId"))
+    }
+
+    @Test
+    fun `spots forwards the area in meters to MapExplorerService`() = runTest {
+        var capturedQuery: SpotsQueryParams? = null
+        val spot = ReportSpot("SV-SSC-20261124-26ApigD0YjTEwGQS", 13.7264, -89.1807)
+        MapExplorerRepository.service = object : MapExplorerService() {
+            override suspend fun spots(q: SpotsQueryParams): List<ReportSpot> {
+                capturedQuery = q
+                return listOf(spot)
+            }
+        }
+
+        val result = MapExplorerRepository.spots(Coordinate(13.7265, -89.1808), radiusMeters = 500)
+
+        assertEquals(listOf(spot), result)
+        assertEquals(SpotsQueryParams(13.7265, -89.1808, 500, unit = "m"), capturedQuery)
     }
 }
