@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.reportamelo.commons.GeoCodingService
@@ -101,6 +102,9 @@ fun MapPickerScreen(
     var searchText by remember { mutableStateOf("") }
     val density = LocalDensity.current
     var searchBarHeightPx by remember { mutableIntStateOf(0) }
+    // Read in the search bar's placement lambda, so the keyboard animation only re-places the bar
+    val imeInsets = WindowInsets.ime
+    val navigationBarInsets = WindowInsets.navigationBars
     var hasUserInteracted by remember { mutableStateOf(false) }
 
     val initialLatLng = remember { LatLng(initialCoordinate.lat, initialCoordinate.lng) }
@@ -452,6 +456,18 @@ fun MapPickerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        // Like iOS, the bar rides on top of the keyboard. The edge-to-edge Dialog
+                        // hosting this screen uses SOFT_INPUT_ADJUST_NOTHING, so nothing moves it
+                        // for us. An offset, not imePadding: it shifts only where the bar is drawn,
+                        // so its measured height (and with it the map's padding and camera target)
+                        // stays put. The navigation bar padding below already lifts it that much.
+                        .offset {
+                            IntOffset(
+                                x = 0,
+                                y = -(imeInsets.getBottom(this) - navigationBarInsets.getBottom(this))
+                                    .coerceAtLeast(0)
+                            )
+                        }
                         // Measured with its insets and margins: the map reserves this room for the logo
                         .onSizeChanged { searchBarHeightPx = it.height }
                         .navigationBarsPadding()
@@ -476,7 +492,12 @@ fun MapPickerScreen(
                         },
                         trailingIcon = {
                             if (searchText.isNotEmpty()) {
-                                IconButton(onClick = { searchText = "" }) {
+                                // Mirrors the search icon: both icon centers sit 30dp from the pill's edge
+                                // (this 48dp button + 6dp, the search icon's 36dp centered in its 48dp slot)
+                                IconButton(
+                                    onClick = { searchText = "" },
+                                    modifier = Modifier.padding(end = 6.dp)
+                                ) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
                                         contentDescription = stringResource(R.string.clear)
