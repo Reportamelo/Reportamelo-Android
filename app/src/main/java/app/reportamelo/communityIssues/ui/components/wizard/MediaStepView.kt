@@ -14,7 +14,8 @@ import app.reportamelo.communityIssues.ui.theme.Dimensions
 @Composable
 fun MediaStepView(
     modifier: Modifier = Modifier,
-    model: ReportDataModel
+    model: ReportDataModel,
+    isEnabled: Boolean = true
 ) {
     Column(
         modifier = modifier
@@ -22,6 +23,6 @@ fun MediaStepView(
             .padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(Dimensions.ThemeSpacing * 3)
     ) {
-        PhotoChooser(model = model)
+        PhotoChooser(model = model, isEnabled = isEnabled)
     }
 }

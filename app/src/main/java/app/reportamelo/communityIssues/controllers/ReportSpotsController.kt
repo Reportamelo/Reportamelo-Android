@@ -5,6 +5,7 @@ import app.reportamelo.communityIssues.helpers.maps.distanceTo
 import app.reportamelo.models.Coordinate
 import app.reportamelo.models.ReportSpot
 import app.reportamelo.repository.MapExplorerRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -34,13 +35,34 @@ data class ReportSpotsState(
 class ReportSpotsController(
     private val scope: CoroutineScope,
     private val modifyingReportId: String? = null,
-    private val loadSpots: suspend (SpotsArea) -> List<ReportSpot> = { area ->
-        MapExplorerRepository.spots(area.center, area.radius.roundToInt())
-    }
+    private val loadSpots: suspend (SpotsArea) -> List<ReportSpot> = ::loadSpots
 ) {
     companion object {
         /** Up to this distance, in meters, two reports are considered to be in the same place. */
         const val SAME_PLACE_DISTANCE = 30.0
+
+        private suspend fun loadSpots(area: SpotsArea): List<ReportSpot> =
+            MapExplorerRepository.spots(area.center, area.radius.roundToInt())
+
+        /** The report that is already in a [place], for when there is no map moving under it. */
+        suspend fun reportedSpot(
+            place: Coordinate,
+            loadSpots: suspend (SpotsArea) -> List<ReportSpot> = ::loadSpots
+        ): ReportSpot? = try {
+            nearestSpot(place, loadSpots(SpotsArea(place, SAME_PLACE_DISTANCE)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The spots are only a hint: a report can be created without them
+            null
+        }
+
+        private fun nearestSpot(place: Coordinate, spots: List<ReportSpot>): ReportSpot? =
+            spots
+                .map { spot -> spot to place.distanceTo(spot.coordinate) }
+                .filter { (_, distance) -> distance <= SAME_PLACE_DISTANCE }
+                .minByOrNull { (_, distance) -> distance }
+                ?.first
     }
 
     private val _state = MutableStateFlow(ReportSpotsState())
@@ -84,11 +106,7 @@ class ReportSpotsController(
     private fun checkPickedPlace() {
         val place = pickedPlace ?: return
         _state.update { state ->
-            val nearest = state.spots
-                .map { spot -> spot to place.distanceTo(spot.coordinate) }
-                .filter { (_, distance) -> distance <= SAME_PLACE_DISTANCE }
-                .minByOrNull { (_, distance) -> distance }
-                ?.first
+            val nearest = nearestSpot(place, state.spots)
 
             // A tip closed by the user stays closed until another spot is picked
             if (nearest?.id == state.spotInPlace?.id) {

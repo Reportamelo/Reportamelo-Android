@@ -307,31 +307,38 @@ fun CreateReportView(
                     .blur(16.dp)
             )
 
-            val sheetState = rememberModalBottomSheetState(
-                skipPartiallyExpanded = true,
-                confirmValueChange = ReportLimitSheetConfirmValueChange
-            )
-
-            ModalBottomSheet(
+            ReportLimitSheet(
                 onDismissRequest = { controller.handleSheetDismissal() },
-                sheetState = sheetState,
-                dragHandle = null
-            ) {
-                DisableNavigationBarScrim()
-                ReportLimitScreen(
-                    isGuestUser = UserRepository.shared.isGuestUser(),
-                    onDismiss = {
-                        controller.handleUserAction(InteractionType.NO_THANKS)
-                    },
-                    continuationHandler = { interaction ->
-                        controller.handleUserAction(interaction)
-                    },
-                    onShowPaywall = {
-                        controller.handleUserAction(InteractionType.PAID_A_SUBSCRIPTION)
-                    }
-                )
-            }
+                onAnswer = { controller.handleUserAction(it) }
+            )
         }
+    }
+}
+
+/** Offers the ways to keep reporting once the reports of the month are used up. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReportLimitSheet(
+    modifier: Modifier = Modifier,
+    onDismissRequest: () -> Unit = {},
+    onAnswer: (InteractionType) -> Unit
+) {
+    ModalBottomSheet(
+        modifier = modifier,
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = ReportLimitSheetConfirmValueChange
+        ),
+        dragHandle = null
+    ) {
+        DisableNavigationBarScrim()
+        ReportLimitScreen(
+            isGuestUser = UserRepository.shared.isGuestUser(),
+            onDismiss = { onAnswer(InteractionType.NO_THANKS) },
+            continuationHandler = onAnswer,
+            onShowPaywall = { onAnswer(InteractionType.PAID_A_SUBSCRIPTION) }
+        )
     }
 }
 
