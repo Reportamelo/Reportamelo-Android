@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.PhotoUploadTracker
+import app.reportamelo.locator.data.DistrictEntity
+import app.reportamelo.locator.database.LocatorLocalDataSource
 import app.reportamelo.models.*
 import app.reportamelo.commons.*
 import kotlinx.coroutines.Job
@@ -255,7 +257,45 @@ object LocatorDAO {
         )
     }
 
+    private fun DistrictEntity.toLocator(address: String, lat: Double, lng: Double) = Locator(
+        countryCode = countryCode,
+        firstLevel = firstLevel.orEmpty(),
+        secondLevel = secondLevel.orEmpty(),
+        thirdLevel = thirdLevel.orEmpty(),
+        groupingId = groupingId.orEmpty(),
+        cityId = cityId,
+        groupingName = groupingName.orEmpty(),
+        groupingNameCode = groupingNameCode.orEmpty(),
+        lat = lat,
+        lng = lng,
+        geoCode = geoCode.orEmpty(),
+        zipCode = zipCode.orEmpty(),
+        isCapitalCityRaw = if (isCapitalCity) 1 else 0,
+        isDepartmentalCapitalRaw = if (isDepartmentalCapital) 1 else 0,
+        cityNameSortKey = cityNameSortKey.orEmpty(),
+        address = address
+    )
+
+    private val DistrictEntity.fullName: String
+        get() = listOfNotNull(thirdLevel, firstLevel).joinToString(", ")
+
+    /** What the geocoder found, without its "Unknown" placeholder. */
+    private fun String.orNullIfUnknown(): String? =
+        takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+
+    private fun findCityAt(result: ReverseGeocodingResult?, lat: Double, lng: Double): DistrictEntity? =
+        LocatorLocalDataSource.findCityAt(
+            name = result?.cityName?.orNullIfUnknown(),
+            stateName = result?.stateName,
+            lat = lat,
+            lng = lng,
+            countryCode = CountryCode.SV.name
+        )
+
     fun findBy(countryCode: String, cityId: String): Locator {
+        LocatorLocalDataSource.findCityById(cityId, countryCode.ifEmpty { "SV" })?.let { city ->
+            return city.toLocator(address = city.fullName, lat = city.lat, lng = city.lng)
+        }
         return defaultLocator().copy(
             countryCode = countryCode.ifEmpty { "SV" },
             cityId = cityId.ifEmpty { "a67b90f9-1d76-4835-a994-03cd04f1d619" }
@@ -271,19 +311,14 @@ object LocatorDAO {
             GeoCodingService(context).getReverseGeocodingResult(lat, lng)
         }.getOrNull()
 
-        val rawAddress = reverseResult?.address
-            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-        val sanitizedAddress = rawAddress?.let { sanitizeAddress(it) }?.takeIf { it.length >= ADDRESS_MIN_CHARACTERS }
-            ?: "San Salvador, El Salvador - ${String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)}"
+        val city = findCityAt(reverseResult, lat, lng)
+        val sanitizedAddress = reverseResult?.address?.orNullIfUnknown()
+            ?.let { sanitizeAddress(it) }
+            ?.takeIf { it.length >= ADDRESS_MIN_CHARACTERS }
+            ?: "${city?.fullName ?: "San Salvador, El Salvador"} - ${String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)}"
 
-        val resolvedCityName = reverseResult?.cityName
-            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-            ?: "San Salvador"
-
-        defaultLocator(address = sanitizedAddress, lat = lat, lng = lng).copy(
-            thirdLevel = resolvedCityName,
-            cityNameSortKey = resolvedCityName.lowercase(java.util.Locale.US).replace(" ", "-")
-        )
+        city?.toLocator(address = sanitizedAddress, lat = lat, lng = lng)
+            ?: defaultLocator(address = sanitizedAddress, lat = lat, lng = lng)
     }
 }
 

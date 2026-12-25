@@ -11,14 +11,24 @@ import java.util.Locale
 data class ReverseGeocodingResult(
     val country: String,
     val cityName: String,
-    val address: String
+    val address: String,
+    /** ISO 3166-1 alpha-2, e.g. "SV". Null when the geocoder doesn't tell it. */
+    val countryCode: String? = null,
+    /** Street and number, without the city and the country. */
+    val shortAddress: String? = null,
+    /** Department, e.g. "Departamento de La Libertad". */
+    val stateName: String? = null
 )
 
 class GeoCodingService(private val context: Context) {
 
-    suspend fun getReverseGeocodingResult(latitude: Double, longitude: Double): ReverseGeocodingResult? {
+    suspend fun getReverseGeocodingResult(
+        latitude: Double,
+        longitude: Double,
+        timeoutMillis: Long = 1500L
+    ): ReverseGeocodingResult? {
         return withContext(Dispatchers.IO) {
-            withTimeoutOrNull(1500L) {
+            withTimeoutOrNull(timeoutMillis) {
                 try {
                     runInterruptible {
                         val geocoder = Geocoder(context, Locale.getDefault())
@@ -36,7 +46,12 @@ class GeoCodingService(private val context: Context) {
                             ReverseGeocodingResult(
                                 country = country,
                                 cityName = cityName,
-                                address = address
+                                address = address,
+                                countryCode = mapItem.countryCode,
+                                shortAddress = listOfNotNull(mapItem.thoroughfare, mapItem.subThoroughfare)
+                                    .joinToString(" ")
+                                    .ifBlank { null },
+                                stateName = mapItem.adminArea
                             )
                         } else {
                             null

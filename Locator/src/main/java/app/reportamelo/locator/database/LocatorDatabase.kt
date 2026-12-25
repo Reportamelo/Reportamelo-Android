@@ -139,6 +139,32 @@ object LocatorLocalDataSource {
         }
     }
 
+    /**
+     * The city of a point of the map: the one called [name], or the nearest one when there is none
+     * with that name. Some cities share their name (e.g. San Isidro): [stateName] tells them apart.
+     */
+    fun findCityAt(
+        name: String?,
+        stateName: String?,
+        lat: Double,
+        lng: Double,
+        countryCode: String
+    ): DistrictEntity? {
+        val cities = allDistricts.filter { it.countryCode.equals(countryCode, ignoreCase = true) }
+        val sameName = name?.normalizedForSearch()?.let { wanted ->
+            cities.filter { it.thirdLevel?.normalizedForSearch() == wanted }
+        }.orEmpty()
+        // The geocoder writes "Departamento de Cabañas" where the catalog has "Cabañas"
+        val sameState = sameName.filter { city ->
+            city.secondLevel?.let { stateName.localizedStandardContains(it) } == true
+        }
+
+        // Squared degrees are enough to compare distances inside a small country
+        return sameState.ifEmpty { sameName }.ifEmpty { cities }.minByOrNull { city ->
+            (city.lat - lat) * (city.lat - lat) + (city.lng - lng) * (city.lng - lng)
+        }
+    }
+
     fun findCityByName(name: String): DistrictEntity? {
         return allDistricts.firstOrNull { it.thirdLevel == name }
     }
