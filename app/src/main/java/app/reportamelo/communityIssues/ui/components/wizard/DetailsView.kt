@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import app.reportamelo.commons.ADDRESS_REGEX
+import app.reportamelo.commons.FREE_TEXT_REGEX
 import app.reportamelo.commons.addressValidator
 import app.reportamelo.commons.descriptionValidator
 import app.reportamelo.commons.titleValidator
@@ -17,8 +18,6 @@ import app.reportamelo.communityIssues.ui.components.TextInput
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
-
-private const val DEFAULT_TEXT_INPUT_REGEX = "[a-zA-Z0-9,\\u00C0-\\u00FF ]"
 
 @Composable
 fun DetailsView(
@@ -49,7 +48,7 @@ fun DetailsView(
             label = stringResource(R.string.title_of_the_issue),
             placeholder = titlePlaceholder,
             validators = titleValidator,
-            regex = DEFAULT_TEXT_INPUT_REGEX,
+            regex = FREE_TEXT_REGEX,
             onValidChange = { model.setTitleValid(it) },
             singleLine = true,
             focusRequester = titleFocusRequester
@@ -61,7 +60,7 @@ fun DetailsView(
             label = stringResource(R.string.please_describe_the_issue),
             placeholder = descriptionPlaceholder,
             validators = descriptionValidator,
-            regex = DEFAULT_TEXT_INPUT_REGEX,
+            regex = FREE_TEXT_REGEX,
             onValidChange = { model.setDescriptionValid(it) },
             singleLine = false,
             minLines = 2,

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -163,5 +164,17 @@ class ReportSpotsControllerTest {
         assertEquals(500.0, near.widened.radius, 0.0)
         assertEquals(3_000.0, country.radius, 0.0)
         assertEquals(3_000.0, country.widened.radius, 0.0)
+    }
+
+    @Test
+    fun `tells the report that is already in a place`() = runTest {
+        val backend = Backend(listOf(far, next))
+
+        assertEquals(next, ReportSpotsController.reportedSpot(place, backend::load))
+        assertNull(ReportSpotsController.reportedSpot(anotherTown, backend::load))
+
+        // Without an answer the report can be created anyway
+        backend.fails = true
+        assertNull(ReportSpotsController.reportedSpot(place, backend::load))
     }
 }

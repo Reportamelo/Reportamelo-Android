@@ -5,8 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.controllers.PhotoUploadTracker
+import app.reportamelo.communityIssues.helpers.maps.isAllowedCountry
+import app.reportamelo.locator.data.DistrictEntity
+import app.reportamelo.locator.database.LocatorLocalDataSource
 import app.reportamelo.models.*
 import app.reportamelo.commons.*
+import app.reportamelo.commons.utils.KeychainService
+import app.reportamelo.commons.utils.KeychainToken
+import app.reportamelo.repository.UserRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -255,10 +261,76 @@ object LocatorDAO {
         )
     }
 
+    private fun DistrictEntity.toLocator(address: String, lat: Double, lng: Double) = Locator(
+        countryCode = countryCode,
+        firstLevel = firstLevel.orEmpty(),
+        secondLevel = secondLevel.orEmpty(),
+        thirdLevel = thirdLevel.orEmpty(),
+        groupingId = groupingId.orEmpty(),
+        cityId = cityId,
+        groupingName = groupingName.orEmpty(),
+        groupingNameCode = groupingNameCode.orEmpty(),
+        lat = lat,
+        lng = lng,
+        geoCode = geoCode.orEmpty(),
+        zipCode = zipCode.orEmpty(),
+        isCapitalCityRaw = if (isCapitalCity) 1 else 0,
+        isDepartmentalCapitalRaw = if (isDepartmentalCapital) 1 else 0,
+        cityNameSortKey = cityNameSortKey.orEmpty(),
+        address = address
+    )
+
+    private val DistrictEntity.fullName: String
+        get() = listOfNotNull(thirdLevel, firstLevel).joinToString(", ")
+
+    /** What the geocoder found, without its "Unknown" placeholder. */
+    private fun String.orNullIfUnknown(): String? =
+        takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+
+    private fun findCityAt(result: ReverseGeocodingResult?, lat: Double, lng: Double): DistrictEntity? =
+        LocatorLocalDataSource.findCityAt(
+            name = result?.cityName?.orNullIfUnknown(),
+            stateName = result?.stateName,
+            lat = lat,
+            lng = lng,
+            countryCode = CountryCode.SV.name
+        )
+
     fun findBy(countryCode: String, cityId: String): Locator {
+        LocatorLocalDataSource.findCityById(cityId, countryCode.ifEmpty { "SV" })?.let { city ->
+            return city.toLocator(address = city.fullName, lat = city.lat, lng = city.lng)
+        }
         return defaultLocator().copy(
             countryCode = countryCode.ifEmpty { "SV" },
             cityId = cityId.ifEmpty { "a67b90f9-1d76-4835-a994-03cd04f1d619" }
+        )
+    }
+
+    /** City and address of a place picked with a long press, where there may be nothing to report to. */
+    suspend fun lookUpPlace(context: android.content.Context, coordinate: Coordinate): QuickReportPlace {
+        val result = runCatching {
+            // Nothing can be sent without the answer: it's worth waiting longer than the form does
+            GeoCodingService(context).getReverseGeocodingResult(
+                latitude = coordinate.lat,
+                longitude = coordinate.lng,
+                timeoutMillis = 6_000L
+            )
+        }.getOrNull()
+        return placeFrom(result, coordinate)
+    }
+
+    internal fun placeFrom(result: ReverseGeocodingResult?, coordinate: Coordinate): QuickReportPlace {
+        if (result == null) return QuickReportPlace.Failed
+        if (!isAllowedCountry(result.countryCode ?: CountryCode.SV.name)) return QuickReportPlace.NotSupported
+        val city = findCityAt(result, coordinate.lat, coordinate.lng) ?: return QuickReportPlace.NotSupported
+
+        val address = result.address.orNullIfUnknown()
+            ?.let { sanitizeAddress(it).take(ADDRESS_MAX_CHARACTERS) }
+            ?.takeIf { it.length >= ADDRESS_MIN_CHARACTERS }
+            ?: city.fullName
+        return QuickReportPlace.Found(
+            locator = city.toLocator(address = address, lat = coordinate.lat, lng = coordinate.lng),
+            name = result.shortAddress?.let { "$it, ${city.thirdLevel.orEmpty()}" } ?: address
         )
     }
 
@@ -271,26 +343,22 @@ object LocatorDAO {
             GeoCodingService(context).getReverseGeocodingResult(lat, lng)
         }.getOrNull()
 
-        val rawAddress = reverseResult?.address
-            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-        val sanitizedAddress = rawAddress?.let { sanitizeAddress(it) }?.takeIf { it.length >= ADDRESS_MIN_CHARACTERS }
-            ?: "San Salvador, El Salvador - ${String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)}"
+        val city = findCityAt(reverseResult, lat, lng)
+        val sanitizedAddress = reverseResult?.address?.orNullIfUnknown()
+            ?.let { sanitizeAddress(it) }
+            ?.takeIf { it.length >= ADDRESS_MIN_CHARACTERS }
+            ?: "${city?.fullName ?: "San Salvador, El Salvador"} - ${String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)}"
 
-        val resolvedCityName = reverseResult?.cityName
-            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-            ?: "San Salvador"
-
-        defaultLocator(address = sanitizedAddress, lat = lat, lng = lng).copy(
-            thirdLevel = resolvedCityName,
-            cityNameSortKey = resolvedCityName.lowercase(java.util.Locale.US).replace(" ", "-")
-        )
+        city?.toLocator(address = sanitizedAddress, lat = lat, lng = lng)
+            ?: defaultLocator(address = sanitizedAddress, lat = lat, lng = lng)
     }
 }
 
 data class SelectedCity(val coordinates: Coordinate)
 
 
-class ReportDataModel private constructor() : ViewModel() {
+/** The form uses [shared]; a quick report creates its own, to leave that draft alone. */
+class ReportDataModel : ViewModel() {
 
     companion object {
         val shared = ReportDataModel()
@@ -524,6 +592,24 @@ class ReportDataModel private constructor() : ViewModel() {
         }
     }
 
+    fun setCreationMode(mode: CreationMode) {
+        _report.update { current ->
+            current.copy(creationMode = mode)
+        }
+    }
+
+    /**
+     * Puts a new report on a place already picked on another map. Without the [locator], its city
+     * and address are still to be resolved, and the location step can't be left.
+     */
+    fun setPlace(coordinate: Coordinate, locator: Locator?) {
+        updateCoordinate(coordinate)
+        if (locator != null) {
+            updateLocator(locator)
+            setDifferentLocation(true)
+        }
+    }
+
     fun updateLocator(locator: Locator) {
         _locator.value = locator
         _report.update { current ->
@@ -660,7 +746,8 @@ data class Report(
     var shareUrl: String? = null,
     var observations: String? = null,
     var olc: String? = null,
-    var reportedBy: String? = null
+    var reportedBy: String? = null,
+    var creationMode: CreationMode? = null
 ) {
     fun update(from: Report) {
         this.coordinate = from.coordinate
@@ -685,6 +772,7 @@ data class Report(
         this.observations = from.observations
         this.olc = from.olc
         this.reportedBy = from.reportedBy
+        this.creationMode = from.creationMode
     }
 }
 
@@ -756,13 +844,15 @@ fun app.reportamelo.models.ReportDAO.toModel(): Report {
         shareUrl = this.shareUrl,
         observations = this.observations,
         olc = this.olc,
-        reportedBy = this.reportedBy
+        reportedBy = this.reportedBy,
+        creationMode = this.creationMode
     )
 }
 
-fun Report.toDao(): app.reportamelo.models.Report {
-    val currentLocator = ReportDataModel.shared.locator.value
-    val currentSession = ReportDataModel.shared.reportSession.value
+/** @param model where the report is being written: its locator and session complete the report. */
+fun Report.toDao(model: ReportDataModel = ReportDataModel.shared): app.reportamelo.models.Report {
+    val currentLocator = model.locator.value
+    val currentSession = model.reportSession.value
     val resolvedAddress = this.address.ifEmpty { currentLocator.address }
     val resolvedZipCode = currentLocator.zipCode.ifEmpty { resolvedAddress }
     val resolvedCityId = this.cityId?.takeIf { it.isNotEmpty() } ?: currentLocator.cityId
@@ -796,7 +886,45 @@ fun Report.toDao(): app.reportamelo.models.Report {
         cityId = resolvedCityId,
         reportContainer = resolvedReportContainer,
         shareUrl = this.shareUrl,
-        observations = this.observations
+        observations = this.observations,
+        creationMode = this.creationMode
+    )
+}
+
+/** A report sent from this device, to show it on the map before the backend lists it. */
+fun Report.toMapExplorerReport(id: String, cityId: String, shareUrl: String = ""): MapExplorerReport {
+    val now = System.currentTimeMillis()
+    val author = UserRepository.shared.getUsername()
+    return MapExplorerReport(
+        id = id,
+        lat = coordinate.lat,
+        lng = coordinate.lng,
+        address = address,
+        title = title,
+        description = description,
+        severityId = severityId,
+        statusId = statusId,
+        issueTypeId = issueTypeId,
+        matterToSolveId = matterToSolveId,
+        cellIndex = cellIndex,
+        createdAtRaw = now,
+        updatedAtRaw = now,
+        userName = author,
+        cityId = cityId,
+        shareUrl = shareUrl,
+        attachments = attachments.map { attachment ->
+            PreviewAttachment(
+                id = attachment.key,
+                type = attachment.type,
+                createdAtRaw = now,
+                uploaderUserName = author,
+                state = ReportAttachmentState.PENDING,
+                fileName = attachment.fileName,
+                reportContainer = attachment.reportContainer
+            )
+        },
+        reportContainer = reportContainer.orEmpty(),
+        profileId = KeychainService.getToken(KeychainToken.PROFILE_ID)
     )
 }
 

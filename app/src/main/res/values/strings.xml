@@ -194,4 +194,21 @@
     <string name="there_is_already_a_report_here">There is already a report here</string>
     <string name="check_that_it_isnt_the_same_problem">Check that it isn\'t the same problem before you continue.</string>
     <string name="existing_report">Existing report</string>
+    <string name="what_do_you_see_here">What do you see here?</string>
+    <string name="other_problem">Other problem</string>
+    <string name="looking_up_the_address">Looking up the address…</string>
+    <string name="this_country_is_not_supported_at_the_moment">This country is not supported at the moment.</string>
+    <string name="we_couldnt_find_the_address_of_this_place">We couldn\'t find the address of this place.</string>
+    <string name="sending_your_report">Sending your report…</string>
+    <string name="we_couldnt_send_your_report">We couldn\'t send your report</string>
+    <string name="check_your_connection_and_try_again">Check your connection and try again.</string>
+    <string name="modify_report">Modify report</string>
+    <string name="out_of_bounds">Out of bounds</string>
+    <!-- The backend compares these texts to confirm the reports without photos: lambdas/classifier/internal/utils/express.go -->
+    <string name="quick_report_pothole">Pothole</string>
+    <string name="quick_report_pothole_description">A pothole was reported at this location.</string>
+    <string name="quick_report_fallen_tree">Fallen tree</string>
+    <string name="quick_report_fallen_tree_description">A fallen tree was reported at this location.</string>
+    <string name="quick_report_street_light">Burned out light</string>
+    <string name="quick_report_street_light_description">A burned out street light was reported at this location.</string>
 </resources>

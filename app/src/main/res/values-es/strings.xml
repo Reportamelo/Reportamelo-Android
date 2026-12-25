@@ -194,4 +194,21 @@
     <string name="there_is_already_a_report_here">Ya hay un reporte en este lugar</string>
     <string name="check_that_it_isnt_the_same_problem">Verifica que no sea el mismo problema antes de continuar.</string>
     <string name="existing_report">Reporte existente</string>
+    <string name="what_do_you_see_here">¿Qué ves aquí?</string>
+    <string name="other_problem">Otro problema</string>
+    <string name="looking_up_the_address">Buscando la dirección…</string>
+    <string name="this_country_is_not_supported_at_the_moment">Este país no es soportado por el momento.</string>
+    <string name="we_couldnt_find_the_address_of_this_place">No encontramos la dirección de este lugar.</string>
+    <string name="sending_your_report">Enviando su reporte…</string>
+    <string name="we_couldnt_send_your_report">No pudimos enviar su reporte</string>
+    <string name="check_your_connection_and_try_again">Revisa tu conexión e intenta de nuevo.</string>
+    <string name="modify_report">Modificar reporte</string>
+    <string name="out_of_bounds">Fuera de los límites</string>
+    <!-- The backend compares these texts to confirm the reports without photos: lambdas/classifier/internal/utils/express.go -->
+    <string name="quick_report_pothole">Bache</string>
+    <string name="quick_report_pothole_description">Se reportó un bache en este lugar.</string>
+    <string name="quick_report_fallen_tree">Árbol caído</string>
+    <string name="quick_report_fallen_tree_description">Se reportó un árbol caído en este lugar.</string>
+    <string name="quick_report_street_light">Lámpara quemada</string>
+    <string name="quick_report_street_light_description">Se reportó una lámpara quemada del alumbrado público en este lugar.</string>
 </resources>

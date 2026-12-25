@@ -2,9 +2,6 @@ package app.reportamelo.communityIssues.ui.screens.tabs
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -73,11 +70,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,12 +87,14 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.reportamelo.commons.IssueStatus
 import app.reportamelo.commons.IssueTypes
 import app.reportamelo.communityIssues.LocalAuthViewModel
 import app.reportamelo.communityIssues.LocalDeepLinkRouter
 import app.reportamelo.communityIssues.LocalSettingsStore
 import app.reportamelo.communityIssues.controllers.MapExplorerViewModel
+import app.reportamelo.communityIssues.controllers.QuickReportLauncher
 import app.reportamelo.communityIssues.datamodel.AuthViewModel
 import app.reportamelo.communityIssues.datamodel.SettingsStore
 import app.reportamelo.communityIssues.helpers.DeepLinkPlaceholderReport
@@ -105,8 +108,11 @@ import app.reportamelo.communityIssues.ui.components.BasicInformationView
 import app.reportamelo.communityIssues.ui.components.CustomTabBar
 import app.reportamelo.communityIssues.ui.components.DetailView
 import app.reportamelo.communityIssues.ui.components.DetailsHeader
+import app.reportamelo.communityIssues.ui.components.LocationPermissionAlert
 import app.reportamelo.communityIssues.ui.components.SearchSuggestion
 import app.reportamelo.communityIssues.ui.components.SuggestionsResultList
+import app.reportamelo.communityIssues.ui.components.appSettingsIntent
+import app.reportamelo.communityIssues.ui.components.quickreport.QuickReportSheet
 import app.reportamelo.communityIssues.ui.screens.animations.skeleton
 import app.reportamelo.communityIssues.ui.screens.modals.UserProfileScreen
 import app.reportamelo.communityIssues.ui.screens.subviews.color
@@ -142,6 +148,7 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.ui.screens.excludingTabBar
@@ -169,6 +176,9 @@ private val ClusterBoundsPadding = 56.dp + 16.dp - Dimensions.ThemeSpacing * 2 +
 private val FabMargin = 16.dp
 private val LocationButtonBottomPadding = FabMargin + 56.dp + 20.dp
 
+// The icons of the reports are 28dp wide, plus some room for the finger
+private val ReportTouchRadius = 30.dp
+
 private val REPORT_ID_REGEX =Regex("^[a-zA-Z]{2}-[a-zA-Z]{2,3}-\\d{8}-[a-zA-Z0-9]{16}$")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,14 +188,17 @@ fun MapExplorerView(
     controller: MapExplorerViewModel = MapExplorerViewModel.shared,
     appState: AuthViewModel = LocalAuthViewModel.current,
     settings: SettingsStore = LocalSettingsStore.current,
-    router: DeepLinkRouter = LocalDeepLinkRouter.current
+    router: DeepLinkRouter = LocalDeepLinkRouter.current,
+    quickReport: QuickReportLauncher = viewModel(factory = QuickReportLauncher.Factory)
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val searchCompleter = remember(context) { SearchCompleter(context) }
 
     val cameraRegion by appState.cameraPosition.collectAsState()
-    val reports by controller.reports.collectAsState()
+    val reports by controller.visibleReports.collectAsState()
+    val quickReportState by quickReport.state.collectAsState()
     val searchMarker by controller.searchMarker.collectAsState()
     val searchItems by controller.searchItems.collectAsState()
     val selection by controller.selectionState.collectAsState()
@@ -371,6 +384,17 @@ fun MapExplorerView(
         )
     }
 
+    val reportTouchRadius = with(LocalDensity.current) { ReportTouchRadius.toPx() }
+    // Whether a place of the map is under the icon of a report
+    val isOnReport: (LatLng) -> Boolean = { place ->
+        val projection = cameraPositionState.projection
+        val point = projection?.toScreenLocation(place)
+        point != null && reports.any { report ->
+            val icon = projection.toScreenLocation(LatLng(report.lat, report.lng))
+            hypot((point.x - icon.x).toFloat(), (point.y - icon.y).toFloat()) <= reportTouchRadius
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         val topMapPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 68.dp
         GoogleMap(
@@ -394,7 +418,15 @@ fun MapExplorerView(
             // No SDK controls live at the bottom (compass is top-left, zoom/location are off) and
             // our location button and the FAB sit bottom-right, away from the bottom-left Google logo:
             // only a small margin
-            contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = Dimensions.ThemeSpacing * 2)
+            contentPadding = PaddingValues(top = topMapPadding, start = 32.dp, bottom = Dimensions.ThemeSpacing * 2),
+            onMapLongClick = { place ->
+                // A press on an existing report doesn't create another one
+                if (!isOnReport(place) &&
+                    quickReport.longPress(Coordinate(lat = place.latitude, lng = place.longitude))
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
         ) {
             ReportClusters(
                 reports = reports,
@@ -415,6 +447,31 @@ fun MapExplorerView(
                     ),
                     title = marker.title,
                     snippet = marker.description.ifEmpty { null }
+                )
+            }
+
+            // It gives way to the icon of the report as soon as it is sent
+            quickReportState.pressedPlace
+                ?.takeIf { place -> reports.none { it.lat == place.lat && it.lng == place.lng } }
+                ?.let { place ->
+                    key(place) {
+                        Marker(state = remember { MarkerState(position = LatLng(place.lat, place.lng)) })
+                    }
+                }
+        }
+
+        if (quickReportState.isChecking) {
+            val checkingDescription = stringResource(R.string.looking_up_the_address)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .semantics { contentDescription = checkingDescription },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                shadowElevation = 4.dp
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(Dimensions.ThemeSpacing * 4)
                 )
             }
         }
@@ -641,31 +698,40 @@ fun MapExplorerView(
         }
     }
 
+    // Popup of a long press on the map, to report a problem there without filling in the form
+    quickReportState.presented?.let { report ->
+        key(report) {
+            QuickReportSheet(
+                controller = report,
+                form = quickReportState.form,
+                onOpenForm = quickReport::openForm,
+                onCloseForm = quickReport::closeForm,
+                onLocationPermissionResult = { hasLocationPermission = context.hasLocationPermission() },
+                onClose = quickReport::close
+            )
+        }
+    }
+
+    if (quickReportState.showReportLimit) {
+        ReportLimitSheet(onAnswer = quickReport::answerLimit)
+    }
+
+    if (quickReportState.showOutOfBounds) {
+        AlertDialog(
+            onDismissRequest = quickReport::dismissOutOfBounds,
+            title = { Text(stringResource(R.string.out_of_bounds)) },
+            text = { Text(stringResource(R.string.this_country_is_not_supported_at_the_moment)) },
+            confirmButton = {
+                TextButton(onClick = quickReport::dismissOutOfBounds) { Text("OK") }
+            }
+        )
+    }
+
     // Location Permission Alert matching iOS .alert("Location Permission", isPresented: $showLocationAlert)
     if (showLocationAlert) {
-        AlertDialog(
-            onDismissRequest = { showLocationAlert = false },
-            title = { Text(stringResource(R.string.location_permission)) },
-            text = { Text(stringResource(R.string.please_enable_location_permissions_in_settings)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLocationAlert = false
-                        val intent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null)
-                        )
-                        appSettingsLauncher.launch(intent)
-                    }
-                ) {
-                    Text(stringResource(R.string.settings))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLocationAlert = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
+        LocationPermissionAlert(
+            onOpenSettings = { appSettingsLauncher.launch(context.appSettingsIntent()) },
+            onDismiss = { showLocationAlert = false }
         )
     }
 }

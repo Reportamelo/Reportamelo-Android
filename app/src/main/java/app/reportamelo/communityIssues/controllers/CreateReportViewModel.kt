@@ -85,38 +85,41 @@ class CreateReportViewModel(
     }
 
     fun getReportsCount() {
-        viewModelScope.launch {
-            if (userRepository.isGuestUser()) {
-                val currentDate = Date()
-                val calendar = Calendar.getInstance()
+        viewModelScope.launch { refreshReportsCount() }
+    }
 
-                settings.lastReportDate?.let { lastDate ->
-                    calendar.time = currentDate
-                    val currentMonth = calendar.get(Calendar.MONTH)
-                    val currentYear = calendar.get(Calendar.YEAR)
+    /** Same as [getReportsCount], for who has to wait for the answer. */
+    suspend fun refreshReportsCount() {
+        if (userRepository.isGuestUser()) {
+            val currentDate = Date()
+            val calendar = Calendar.getInstance()
 
-                    calendar.time = lastDate
-                    val lastMonth = calendar.get(Calendar.MONTH)
-                    val lastYear = calendar.get(Calendar.YEAR)
+            settings.lastReportDate?.let { lastDate ->
+                calendar.time = currentDate
+                val currentMonth = calendar.get(Calendar.MONTH)
+                val currentYear = calendar.get(Calendar.YEAR)
 
-                    if (currentMonth != lastMonth || currentYear != lastYear) {
-                        settings.reportsCount = 0
-                    }
-                }
+                calendar.time = lastDate
+                val lastMonth = calendar.get(Calendar.MONTH)
+                val lastYear = calendar.get(Calendar.YEAR)
 
-                _state.update { it.copy(reportsCount = settings.reportsCount) }
-            } else {
-                val reportCount = counterProvider()
-
-                if (reportCount != null) {
-                    _state.update { it.copy(reportsCount = reportCount) }
-                } else {
-                    _state.update { it.copy(reportsCount = settings.reportsCount) }
+                if (currentMonth != lastMonth || currentYear != lastYear) {
+                    settings.reportsCount = 0
                 }
             }
 
-            checkState()
+            _state.update { it.copy(reportsCount = settings.reportsCount) }
+        } else {
+            val reportCount = counterProvider()
+
+            if (reportCount != null) {
+                _state.update { it.copy(reportsCount = reportCount) }
+            } else {
+                _state.update { it.copy(reportsCount = settings.reportsCount) }
+            }
         }
+
+        checkState()
     }
 
     private fun filterByStatus(matters: List<MatterToSolve>, severity: Severity): List<MatterToSolve> {

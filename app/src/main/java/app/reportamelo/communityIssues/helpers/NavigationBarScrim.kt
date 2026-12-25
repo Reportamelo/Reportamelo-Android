@@ -6,10 +6,12 @@ import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
 import android.view.Window
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 /**
  * Removes the translucent scrim the system draws behind the navigation bar when
@@ -27,6 +29,22 @@ fun DisableNavigationBarScrim() {
     if (view.isInEditMode) return
     SideEffect {
         view.hostWindow()?.isNavigationBarContrastEnforced = false
+    }
+}
+
+/**
+ * Keeps the icons of the status and navigation bars readable over a full-screen `Dialog`: its window
+ * starts with light icons, whatever the theme is.
+ */
+@Composable
+fun ThemedSystemBarIcons(darkTheme: Boolean = isSystemInDarkTheme()) {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    SideEffect {
+        val window = view.hostWindow() ?: return@SideEffect
+        val insetsController = WindowCompat.getInsetsController(window, view)
+        insetsController.isAppearanceLightStatusBars = !darkTheme
+        insetsController.isAppearanceLightNavigationBars = !darkTheme
     }
 }
 

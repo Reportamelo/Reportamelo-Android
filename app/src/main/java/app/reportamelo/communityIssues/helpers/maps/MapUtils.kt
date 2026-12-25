@@ -66,5 +66,6 @@ fun getCountryCode(identifier: String): CountryCode {
 }
 
 fun isAllowedCountry(identifier: String): Boolean {
-    return ALLOWED_COUNTRIES.contains(getCountryCode(identifier))
+    // Not through getCountryCode: it takes the countries it doesn't know for El Salvador
+    return ALLOWED_COUNTRIES.any { it.name.equals(identifier, ignoreCase = true) }
 }

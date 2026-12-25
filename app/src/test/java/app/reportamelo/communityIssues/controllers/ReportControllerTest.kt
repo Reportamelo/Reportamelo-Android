@@ -2,12 +2,15 @@ package app.reportamelo.communityIssues.controllers
 
 import app.reportamelo.commons.IssueStatus
 import app.reportamelo.commons.CommonIntercommunicationErrors
+import app.reportamelo.commons.CreationMode
+import app.reportamelo.commons.SuccessfulResult
 import app.reportamelo.communityIssues.datamodel.LocatorDAO
 import app.reportamelo.communityIssues.datamodel.Report
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
 import app.reportamelo.communityIssues.datamodel.ReportStates
 import app.reportamelo.communityIssues.datamodel.mattersToResolve
 import app.reportamelo.communityIssues.datamodel.toDao
+import app.reportamelo.communityIssues.datamodel.toMapExplorerReport
 import app.reportamelo.communityIssues.ui.components.wizard.ReportStep
 import app.reportamelo.models.Coordinate
 import app.reportamelo.models.CustomizedResponse
@@ -394,5 +397,56 @@ class ReportControllerTest {
 
         assertEquals(before, model.reportSession.value.reportContainer)
         assertTrue(controller.presentAlert.value)
+    }
+
+    @Test
+    fun `the form can open on the photos`() {
+        val session = ReportSessionResponse("container", "hash", "20261225")
+        val controller = ReportController(startReportProvider = { CustomizedResponse("", "", session) })
+
+        controller.startReporting(model, ReportStep.MEDIA)
+        assertEquals(ReportStep.MEDIA, controller.currentStep.value)
+        assertEquals("container", model.report.value.reportContainer)
+
+        controller.startReporting(model)
+        assertEquals(ReportStep.LOCATION, controller.currentStep.value)
+    }
+
+    @Test
+    fun `the form sends full reports and puts them on the map`() = runTest {
+        var sent: app.reportamelo.models.Report? = null
+        val map = MapExplorerViewModel()
+        val controller = ReportController(
+            createReportProvider = { report, _, _, _, _, _, _ -> report.also { sent = it }.run { "SV-1" } },
+            createShareableLinkProvider = { "/share" },
+            isGuestUserProvider = { true },
+            map = map
+        )
+        model.setPlace(Coordinate(13.7264, -89.1807), LocatorDAO.defaultLocator())
+
+        controller.submitReport(model, emptyList()) {}
+
+        assertEquals(CreationMode.FULL, sent?.creationMode)
+        assertEquals(listOf("SV-1" to "/share"), map.visibleReports.value.map { it.id to it.shareUrl })
+    }
+
+    @Test
+    fun `a modified report is updated on the map only if it was just sent`() = runTest {
+        val map = MapExplorerViewModel()
+        val controller = ReportController(
+            updateReportProvider = { SuccessfulResult.UPDATED },
+            map = map
+        )
+        model.setPlace(Coordinate(13.7264, -89.1807), LocatorDAO.defaultLocator())
+        model.updateTitle("Big pothole")
+        model.updateReportId("SV-1")
+        model.prepareForModification(model.report.value)
+
+        controller.submitReport(model, emptyList()) {}
+        assertTrue(map.visibleReports.value.isEmpty())
+
+        map.showRecent(model.report.value.copy(title = "Pothole").toMapExplorerReport("SV-1", "city"))
+        controller.submitReport(model, emptyList()) {}
+        assertEquals(listOf("Big pothole"), map.visibleReports.value.map { it.title })
     }
 }

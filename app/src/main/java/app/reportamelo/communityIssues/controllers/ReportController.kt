@@ -3,6 +3,7 @@ package app.reportamelo.communityIssues.controllers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.reportamelo.commons.CommonIntercommunicationErrors
+import app.reportamelo.commons.CreationMode
 import app.reportamelo.commons.SuccessfulResult
 import app.reportamelo.communityIssues.datamodel.ReportDataModel
 import app.reportamelo.communityIssues.datamodel.ReportStates
@@ -11,9 +12,11 @@ import app.reportamelo.communityIssues.datamodel.issueType
 import app.reportamelo.communityIssues.datamodel.severity
 import app.reportamelo.communityIssues.datamodel.status
 import app.reportamelo.communityIssues.datamodel.toDao
+import app.reportamelo.communityIssues.datamodel.toMapExplorerReport
 import app.reportamelo.communityIssues.ui.components.wizard.ReportStep
 import app.reportamelo.models.CustomizedResponse
 import app.reportamelo.models.GroupedAttachmentPayload
+import app.reportamelo.models.MapExplorerReport
 import app.reportamelo.models.ReportAttachmentGrouping
 import app.reportamelo.models.ReportSessionResponse
 import app.reportamelo.models.ReportToShare
@@ -72,7 +75,8 @@ class ReportController(
     },
     private val increaseCounterProvider: suspend () -> Unit = {
         CounterRepository.increase()
-    }
+    },
+    private val map: MapExplorerViewModel = MapExplorerViewModel.shared
 ) : ViewModel() {
 
     private val _reportId = MutableStateFlow("")
@@ -99,8 +103,9 @@ class ReportController(
     private val _groupingResult = MutableStateFlow<CustomizedResponse<List<ReportAttachmentGrouping>>?>(null)
     val groupingResult: StateFlow<CustomizedResponse<List<ReportAttachmentGrouping>>?> = _groupingResult.asStateFlow()
 
-    fun startReporting(model: ReportDataModel) {
-        _currentStep.value = ReportStep.LOCATION
+    /** @param initialStep where the form opens: a place already picked skips the location step. */
+    fun startReporting(model: ReportDataModel, initialStep: ReportStep = ReportStep.LOCATION) {
+        _currentStep.value = initialStep
         viewModelScope.launch {
             try {
                 if (model.report.value.reportState == ReportStates.MODIFYING) {
@@ -134,6 +139,11 @@ class ReportController(
                 model.updateReportSession(fallbackSession)
             }
         }
+    }
+
+    /** Unlike [startReporting] it fails without a session: a made up one isn't sent on its own. */
+    suspend fun startSession(model: ReportDataModel) {
+        model.updateReportSession(startReportProvider().data)
     }
 
     suspend fun createShareableLink(model: ReportDataModel) {
@@ -171,9 +181,14 @@ class ReportController(
     }
 
     suspend fun createReport(using: ReportDataModel) {
+        // Quick reports set their own mode: anything else comes from the full form
+        if (using.report.value.creationMode == null) {
+            using.setCreationMode(CreationMode.FULL)
+        }
+
         val currentLocator = using.locator.value
         val result = createReportProvider(
-            using.report.value.toDao(),
+            using.report.value.toDao(using),
             currentLocator.countryCode,
             currentLocator.cityId,
             using.reportSession.value.shareIndexHash,
@@ -221,7 +236,7 @@ class ReportController(
             val url = using.report.value.shareUrl ?: ""
             _shareableLink.value = url
 
-            updateReportProvider(using.report.value.toDao())
+            updateReportProvider(using.report.value.toDao(using))
             submitGroupedAttachments(attachments, using)
             true
         } catch (e: CancellationException) {
@@ -241,6 +256,26 @@ class ReportController(
         }
     }
 
+    /** Takes a report that was just sent from the ones the citizen can send this month. */
+    suspend fun countReport() {
+        if (!isGuestUserProvider()) {
+            runCatching { increaseCounterProvider() }
+        }
+        SettingsStore.shared.reportsCount += 1
+        SettingsStore.shared.lastReportDate = Date()
+    }
+
+    /**
+     * The report of [model] for the map, once it is sent: the backend doesn't list it until it is
+     * validated.
+     */
+    fun sentReport(model: ReportDataModel): MapExplorerReport =
+        model.report.value.toMapExplorerReport(
+            id = _reportId.value,
+            cityId = model.locator.value.cityId,
+            shareUrl = _shareableLink.value
+        )
+
     fun submitReport(
         model: ReportDataModel,
         attachments: List<PhotoUploadTracker>,
@@ -254,6 +289,7 @@ class ReportController(
             if (model.report.value.reportState == ReportStates.MODIFYING) {
                 val modified = modify(model, attachments)
                 if (modified) {
+                    map.updateRecent(sentReport(model))
                     model.removeAttachments()
                     onComplete()
                 }
@@ -267,14 +303,10 @@ class ReportController(
                     }
                     createReport(model)
                     createShareableLink(model)
-                    if (!isGuestUserProvider()) {
-                        runCatching { increaseCounterProvider() }
-                    }
+                    map.showRecent(sentReport(model))
+                    countReport()
 
                     model.removeAttachments()
-
-                    SettingsStore.shared.reportsCount += 1
-                    SettingsStore.shared.lastReportDate = Date()
 
                     onComplete()
                 } catch (e: CancellationException) {

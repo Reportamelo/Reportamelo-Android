@@ -35,7 +35,8 @@ import app.reportamelo.communityIssues.helpers.localized
 fun PhotoChooser(
     modifier: Modifier = Modifier,
     model: ReportDataModel = ReportDataModel.shared,
-    maxImages: Int = 6
+    maxImages: Int = 6,
+    isEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -184,7 +185,7 @@ fun PhotoChooser(
                     type = ThemedButtonType.OUTLINE,
                     style = ThemedButtonStyle.NORMAL,
                     icon = Icons.Default.CameraAlt,
-                    isEnabled = !isMaxReached
+                    isEnabled = isEnabled && !isMaxReached
                 )
             }
 
@@ -199,7 +200,7 @@ fun PhotoChooser(
                     type = ThemedButtonType.OUTLINE,
                     style = ThemedButtonStyle.NORMAL,
                     icon = Icons.Filled.PhotoLibrary,
-                    isEnabled = !isMaxReached
+                    isEnabled = isEnabled && !isMaxReached
                 )
             }
         }

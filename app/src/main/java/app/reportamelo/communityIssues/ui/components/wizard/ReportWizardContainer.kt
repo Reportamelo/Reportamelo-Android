@@ -1,5 +1,6 @@
 package app.reportamelo.communityIssues.ui.components.wizard
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -37,13 +38,15 @@ import androidx.compose.ui.res.stringResource
 import app.reportamelo.communityIssues.R
 import app.reportamelo.communityIssues.ui.screens.LocalTabBarBottomPadding
 
+/** @param initialStep where the form opens: a place already picked skips the location step. */
 @Composable
 fun ReportWizardContainer(
     modifier: Modifier = Modifier,
     model: ReportDataModel,
     onCompletion: (String, String) -> Unit,
     showCancelButton: Boolean = false,
-    reportToModify: Report? = null
+    reportToModify: Report? = null,
+    initialStep: ReportStep = ReportStep.LOCATION
 ) {
     // Portrait only, so rotating cannot recreate the activity and close the wizard mid-report.
     // Opened in landscape, the lock recreates the activity once: callers keep the open wizard in
@@ -76,7 +79,11 @@ fun ReportWizardContainer(
     }
 
     val isLocationStepReadyToContinue = isDifferentLocation && locator.cityId.isNotEmpty()
-    val isMediaStepReadyToContinue = uploadTrackers.isNotEmpty() &&
+    // The photos are uploaded to the container of the session. A form that opens on them gets there
+    // before the session does, and the model may still hold the one of the previous report.
+    val isSessionReady = report.reportState == ReportStates.MODIFYING ||
+        !report.reportContainer.isNullOrEmpty()
+    val isMediaStepReadyToContinue = isSessionReady && uploadTrackers.isNotEmpty() &&
         trackerPhases.all { it == ImagePhase.SUCCESS }
     val isDetailsStepReadyToContinue = isTitleValid && isDescriptionValid && isAddressValid
 
@@ -109,12 +116,23 @@ fun ReportWizardContainer(
         if (reportToModify != null) {
             model.prepareForModification(reportToModify)
         }
-        controller.startReporting(model)
+        controller.startReporting(model, initialStep)
     }
 
     LaunchedEffect(currentStep) {
         val targetY = stepYOffsets[currentStep] ?: 0
         scrollState.animateScrollTo((targetY - 24).coerceAtLeast(0))
+    }
+
+    val finish = {
+        val finalId = reportId
+        model.clear()
+        onCompletion(finalId, "SUCCESS")
+    }
+
+    // Going back while it is being sent, or once it is, would leave the form as if nothing was sent
+    BackHandler(enabled = isLoading || currentStep == ReportStep.CONFIRMATION) {
+        if (!isLoading) finish()
     }
 
     if (presentAlert) {
@@ -170,6 +188,7 @@ fun ReportWizardContainer(
                             model.clear()
                             onCompletion("", "CANCEL")
                         },
+                        enabled = !isLoading,
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                         tonalElevation = 2.dp,
@@ -254,7 +273,7 @@ fun ReportWizardContainer(
                                     model = model,
                                     onMapTouchChanged = { isMapTouchActive = it }
                                 )
-                                ReportStep.MEDIA -> MediaStepView(model = model)
+                                ReportStep.MEDIA -> MediaStepView(model = model, isEnabled = isSessionReady)
                                 ReportStep.DETAILS -> DetailsView(model = model)
                                 ReportStep.CONFIRMATION -> ConfirmationView(
                                     id = reportId,
@@ -296,11 +315,7 @@ fun ReportWizardContainer(
                     }
                 }
             },
-            onDone = {
-                val finalId = reportId
-                model.clear()
-                onCompletion(finalId, "SUCCESS")
-            }
+            onDone = finish
         )
     }
 }

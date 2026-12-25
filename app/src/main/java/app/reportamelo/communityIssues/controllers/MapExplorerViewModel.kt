@@ -51,6 +51,49 @@ class MapExplorerViewModel : ViewModel() {
     private val _reports = MutableStateFlow<List<MapExplorerReport>>(emptyList())
     val reports: StateFlow<List<MapExplorerReport>> = _reports.asStateFlow()
 
+    /** Sent from this device and not listed by the backend yet: it waits for them to be validated. */
+    private val recentReports = mutableListOf<MapExplorerReport>()
+
+    private val _visibleReports = MutableStateFlow<List<MapExplorerReport>>(emptyList())
+
+    /** What the map shows: the reports of the backend plus the ones just sent from this device. */
+    val visibleReports: StateFlow<List<MapExplorerReport>> = _visibleReports.asStateFlow()
+
+    /** Once the backend lists a report it is no longer a recent one, and its filters apply to it. */
+    internal fun setReports(reports: List<MapExplorerReport>) {
+        val listedIds = reports.mapTo(HashSet()) { it.id }
+        recentReports.removeAll { it.id in listedIds }
+        _reports.value = reports
+        refreshVisibleReports()
+    }
+
+    /**
+     * Shows a report on the map before the backend lists it.
+     *
+     * @param replacing id it had while it was being sent.
+     */
+    fun showRecent(report: MapExplorerReport, replacing: String? = null) {
+        recentReports.removeAll { it.id == report.id || it.id == replacing }
+        recentReports.add(report)
+        refreshVisibleReports()
+    }
+
+    /** Only the recent ones: the rest are updated by the backend. */
+    fun updateRecent(report: MapExplorerReport) {
+        val index = recentReports.indexOfFirst { it.id == report.id }
+        if (index == -1) return
+        recentReports[index] = report
+        refreshVisibleReports()
+    }
+
+    fun removeRecent(id: String) {
+        if (recentReports.removeAll { it.id == id }) refreshVisibleReports()
+    }
+
+    private fun refreshVisibleReports() {
+        _visibleReports.value = _reports.value + recentReports
+    }
+
     private val _hasCenteredOnUser = MutableStateFlow(false)
     val hasCenteredOnUser: StateFlow<Boolean> = _hasCenteredOnUser.asStateFlow()
 
@@ -184,7 +227,7 @@ class MapExplorerViewModel : ViewModel() {
                 cityId = authVm.selectedCity.value?.cityId ?: "1"
             )
             if (currentFetchID == fetchID) {
-                _reports.value = fetchedReports
+                setReports(fetchedReports)
             }
         } catch (e: Exception) {
             handleException(e)
@@ -217,7 +260,7 @@ class MapExplorerViewModel : ViewModel() {
                 cityId = authViewModel?.selectedCity?.value?.cityId ?: "1"
             )
             if (currentFetchID == fetchID) {
-                _reports.value = fetchedReports
+                setReports(fetchedReports)
             }
         } catch (e: Exception) {
             handleException(e)

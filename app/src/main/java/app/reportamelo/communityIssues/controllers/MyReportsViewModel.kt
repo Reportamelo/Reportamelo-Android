@@ -168,6 +168,7 @@ class MyReportsViewModel @JvmOverloads constructor(
 
     fun confirmDeletion(id: String) {
         _reports.update { it.filter { report -> report.id != id } }
+        MapExplorerViewModel.shared.removeRecent(id)
         _reportToDelete.value = null
     }
 
