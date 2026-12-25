@@ -79,6 +79,13 @@ enum class ReportAttachmentState(val value: String) {
     @SerialName("manualRevision") MANUAL_REVISION("manualRevision")
 }
 
+/** How a report was created. The backend confirms the express ones without photos. */
+@Serializable
+enum class CreationMode(val value: String) {
+    @SerialName("express") EXPRESS("express"),
+    @SerialName("full") FULL("full")
+}
+
 @Serializable
 enum class VotingType(val description: String, val rawValue: String = description.lowercase()) {
     @SerialName("report") REPORT("Report", "report"),

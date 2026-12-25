@@ -183,7 +183,8 @@ data class Report(
     val cityId: String = "",
     val reportContainer: String? = null,
     val shareUrl: String? = null,
-    val observations: String? = null
+    val observations: String? = null,
+    val creationMode: CreationMode? = null
 )
 
 @Serializable
@@ -214,7 +215,8 @@ data class ReportDAO(
     val cityId: String? = null,
     val reportContainer: String? = null,
     val shareUrl: String? = null,
-    val observations: String? = null
+    val observations: String? = null,
+    val creationMode: CreationMode? = null
 )
 
 @Serializable

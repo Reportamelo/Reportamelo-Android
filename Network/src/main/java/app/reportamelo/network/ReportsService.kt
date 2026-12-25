@@ -62,7 +62,8 @@ class ReportsService(private val client: ServiceClient = ServiceClient(baseURL =
             cityId = report.cityId,
             reportContainer = report.reportContainer,
             shareUrl = report.shareUrl,
-            observations = report.observations
+            observations = report.observations,
+            creationMode = report.creationMode
         )
     }
 
