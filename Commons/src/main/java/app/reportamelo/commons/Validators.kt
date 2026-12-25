@@ -63,6 +63,13 @@ val addressValidator: List<Validator> = listOf(
 
 const val ADDRESS_REGEX = "[\\p{L}0-9\\s,.\\-#]"
 
+/**
+ * Free text (title and description): letters with accents, numbers, spaces and common
+ * punctuation. The texts of the quick reports have to pass without changes, since the
+ * backend sends a confirmed report back to review when its text is another one.
+ */
+const val FREE_TEXT_REGEX = "[\\p{L}\\p{M}\\p{N}\\s.,;:¿?¡!()\"'‘’“”«»#/%$&@+=*_°º…\\-–—]"
+
 val emailValidator: List<Validator> = listOf(
     Validator(
         name = "Validate email",
